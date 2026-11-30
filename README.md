@@ -75,6 +75,12 @@ config/       Seguridad (JWT, roles, CORS) y datos iniciales
   sesión y su token deja de servir al instante; sus datos se conservan y se puede reactivar.
 - **Historial:** cada intento de inicio de sesión queda en `registro_acceso` (sin guardar la IP), y cada día de
   uso en `actividad_diaria`.
+- **Privacidad (Ley N.° 29733):** para crear una cuenta hay que aceptar la política de privacidad; se guarda qué
+  versión se aceptó y cuándo (`usuario.version_politica` y `fecha_aceptacion_politica`). A las cuentas creadas
+  antes, el frontend se la pide una vez al entrar. Si la política cambia, se sube la versión
+  (`PoliticaPrivacidad.VERSION`) y todos la aceptan de nuevo. Cada persona puede **descargar todos sus datos**
+  en un JSON (sin la contraseña ni su hash) y **eliminar su cuenta** confirmando con su contraseña (5 intentos
+  equivocados → 15 minutos de espera). La cuenta demo y los administradores no pueden eliminarse a sí mismos.
 - Las contraseñas se guardan con **BCrypt**. Un token alterado (por ejemplo, cambiando el rol) se rechaza
   porque su firma deja de ser válida.
 - Ningún secreto está en el repositorio: la conexión a la base de datos, la clave de los tokens y la
@@ -199,6 +205,8 @@ erDiagram
         boolean bloqueado
         timestamptz bloqueado_hasta
         varchar token_recuperacion "hash del token"
+        varchar version_politica "política de privacidad aceptada"
+        timestamptz fecha_aceptacion_politica
         varchar estado "ACTIVO o INACTIVO"
     }
     CATEGORIA {
@@ -312,7 +320,7 @@ erDiagram
 | `rol` | id, nombre, descripcion, estado |
 | `permiso` | id, nombre (único), descripcion, estado |
 | `rol_permiso` | id, rol_id → rol, permiso_id → permiso; el par es único (tabla intermedia de la relación muchos a muchos) |
-| `usuario` | id, nombre, nombre_usuario (único, para iniciar sesión), email (único), password (BCrypt), rol_id → rol |
+| `usuario` | id, nombre, nombre_usuario (único, para iniciar sesión), email (único), password (BCrypt), rol_id → rol, version_politica y fecha_aceptacion_politica (las dos o ninguna) |
 | `categoria` | id, nombre, tipo (`INGRESO`/`GASTO`), icono, color; nombre + tipo es único |
 | `movimiento` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto en soles (> 0), fecha, recurrente_id → movimiento_recurrente (opcional), moneda_original y monto_original (opcionales, los dos o ninguno) |
 | `movimiento_recurrente` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto, frecuencia, dia, proximo_cargo, activo |
@@ -374,7 +382,7 @@ aunque esa cuenta se elimine después.
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/auth/registro` | Público | Crear cuenta (rol USUARIO) con `nombres`, `apellidos`, `nombreUsuario`, correo y contraseña; devuelve el token |
+| POST | `/api/auth/registro` | Público | Crear cuenta (rol USUARIO) con `nombres`, `apellidos`, `nombreUsuario`, correo, contraseña y `versionPolitica` (la política aceptada); devuelve el token |
 | POST | `/api/auth/login` | Público | Iniciar sesión con `usuario` (o el correo) y `password`; devuelve el token |
 | GET | `/api/auth/yo` | Con sesión | Datos del usuario de la sesión |
 | GET | `/api/estado` | Público | Comprobar que el API está en línea |
@@ -413,6 +421,9 @@ aunque esa cuenta se elimine después.
 | PUT | `/api/perfil` | PERFIL_PROPIO | Actualizar nombres, apellidos, sexo, estado civil, distrito y fecha de nacimiento (edad de 10 a 120 años) |
 | PUT | `/api/perfil/usuario` | PERFIL_PROPIO | Cambiar mi nombre de usuario; devuelve un token nuevo |
 | PUT | `/api/perfil/password` | PERFIL_PROPIO | Cambiar mi contraseña: `{ "actual": "...", "nueva": "..." }` |
+| POST | `/api/privacidad/aceptar` | Con sesión | Aceptar la política de privacidad: `{ "version": "1.0" }` (solo la vigente) |
+| GET | `/api/privacidad/mis-datos` | Con sesión | Descargar todos mis datos en un archivo JSON |
+| DELETE | `/api/privacidad/cuenta` | Con sesión | Eliminar mi cuenta y todos mis datos: `{ "password": "..." }` (no la demo ni un administrador) |
 | GET | `/api/catalogos/sexos` | Con sesión | Opciones de sexo activas |
 | GET | `/api/catalogos/estados-civiles` | Con sesión | Opciones de estado civil activas |
 | GET | `/api/ubigeo/departamentos` | Con sesión | Departamentos del Perú |

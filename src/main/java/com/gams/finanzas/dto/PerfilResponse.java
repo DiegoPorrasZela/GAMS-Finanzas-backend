@@ -1,5 +1,6 @@
 package com.gams.finanzas.dto;
 
+import java.time.Instant;
 import java.time.LocalDate;
 
 import com.gams.finanzas.entity.DatosPersonales;
@@ -18,9 +19,15 @@ public record PerfilResponse(
         OpcionResponse departamento,
         OpcionResponse provincia,
         OpcionResponse distrito,
-        LocalDate fechaNacimiento) {
+        LocalDate fechaNacimiento,
+        // Privacidad: qué versión de la política aceptó y cuándo, y si puede eliminar su cuenta (null = sí;
+        // si no, el motivo para mostrarlo)
+        String versionPolitica,
+        Instant fechaAceptacionPolitica,
+        String motivoNoEliminable) {
 
-    public static PerfilResponse desde(Usuario usuario, DatosPersonales datos, Distrito distrito) {
+    public static PerfilResponse desde(Usuario usuario, DatosPersonales datos, Distrito distrito,
+            String motivoNoEliminable) {
         return new PerfilResponse(usuario.getNombreUsuario(), usuario.getEmail(), usuario.getRol().getNombre(),
                 datos.getNombres(), datos.getApellidos(),
                 datos.getSexo() == null ? null
@@ -32,6 +39,7 @@ public record PerfilResponse(
                 distrito == null ? null
                         : new OpcionResponse(distrito.getProvincia().getId(), distrito.getProvincia().getNombre()),
                 distrito == null ? null : new OpcionResponse(distrito.getId(), distrito.getNombre()),
-                datos.getFechaNacimiento());
+                datos.getFechaNacimiento(), usuario.getVersionPolitica(), usuario.getFechaAceptacionPolitica(),
+                motivoNoEliminable);
     }
 }

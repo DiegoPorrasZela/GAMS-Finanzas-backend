@@ -1,6 +1,7 @@
 package com.gams.finanzas.repository;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.gams.finanzas.entity.ActividadDiaria;
 
 public interface ActividadDiariaRepository extends JpaRepository<ActividadDiaria, Long> {
+
+    List<ActividadDiaria> findByUsuarioIdOrderByFechaAsc(Long usuarioId);
 
     /** Anota que el usuario usó la app ese día. Si ya estaba anotado, no hace nada (no falla). */
     @Modifying

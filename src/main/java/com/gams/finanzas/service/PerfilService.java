@@ -171,7 +171,7 @@ public class PerfilService {
     private PerfilResponse respuesta(Usuario usuario, DatosPersonales datos) {
         Distrito distrito = datos.getDistrito() == null ? null
                 : distritoRepository.findWithUbicacionById(datos.getDistrito().getId()).orElse(null);
-        return PerfilResponse.desde(usuario, datos, distrito);
+        return PerfilResponse.desde(usuario, datos, distrito, PrivacidadService.motivoNoEliminable(usuario));
     }
 
     private Usuario buscarUsuario(Long id) {

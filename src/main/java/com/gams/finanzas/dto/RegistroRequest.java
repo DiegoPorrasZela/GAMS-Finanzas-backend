@@ -33,5 +33,10 @@ public record RegistroRequest(
         // BCrypt solo usa los primeros 72 bytes, por eso el máximo
         @NotBlank(message = "La contraseña es obligatoria")
         @Size(min = 6, max = 72, message = "La contraseña debe tener entre 6 y 72 caracteres")
-        String password) {
+        String password,
+
+        // Versión de la política de privacidad que aceptó al marcar la casilla. La versión anterior del frontend
+        // no la envía: esas cuentas se crean sin aceptarla y la app se la pide al entrar.
+        @Size(max = 10)
+        String versionPolitica) {
 }

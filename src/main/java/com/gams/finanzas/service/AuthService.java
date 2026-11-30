@@ -92,6 +92,12 @@ public class AuthService {
         Usuario nuevo = new Usuario(persona.completo(), nombreUsuario, email,
                 passwordEncoder.encode(datos.password()), rolUsuario);
         nuevo.registradoPorSiMismo();
+        if (datos.versionPolitica() != null) {
+            if (!PoliticaPrivacidad.esVigente(datos.versionPolitica())) {
+                throw new ConflictoException(PrivacidadService.POLITICA_CAMBIO);
+            }
+            nuevo.aceptarPolitica(datos.versionPolitica(), Instant.now());
+        }
         Usuario usuario = usuarioRepository.save(nuevo);
         DatosPersonales datosPersonales = new DatosPersonales(usuario, persona.nombres(), persona.apellidos());
         datosPersonales.registradoPorSiMismo();

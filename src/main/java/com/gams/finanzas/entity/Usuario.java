@@ -54,6 +54,13 @@ public class Usuario extends AuditableConEstado {
     @Column(name = "bloqueado_hasta")
     private Instant bloqueadoHasta;
 
+    /** Versión de la política de privacidad que aceptó y cuándo (null si todavía no la acepta). */
+    @Column(name = "version_politica", length = 10)
+    private String versionPolitica;
+
+    @Column(name = "fecha_aceptacion_politica")
+    private Instant fechaAceptacionPolitica;
+
     @ManyToOne(optional = false)
     @JoinColumn(name = "rol_id")
     private Rol rol;
@@ -122,6 +129,22 @@ public class Usuario extends AuditableConEstado {
         this.nombre = nombre;
     }
 
+    // ---- Política de privacidad ----
+
+    public void aceptarPolitica(String version, Instant ahora) {
+        this.versionPolitica = version;
+        this.fechaAceptacionPolitica = ahora;
+    }
+
+    /** ¿Aceptó esta versión? (si la política cambia, la que aceptó antes ya no cuenta) */
+    public boolean aceptoPolitica(String versionVigente) {
+        return versionVigente.equals(versionPolitica);
+    }
+
+    public boolean esAdministrador() {
+        return Rol.ADMIN.equals(rol.getNombre());
+    }
+
     public void cambiarRol(Rol rol) {
         this.rol = rol;
     }
@@ -170,5 +193,13 @@ public class Usuario extends AuditableConEstado {
 
     public Instant getBloqueadoHasta() {
         return bloqueadoHasta;
+    }
+
+    public String getVersionPolitica() {
+        return versionPolitica;
+    }
+
+    public Instant getFechaAceptacionPolitica() {
+        return fechaAceptacionPolitica;
     }
 }
