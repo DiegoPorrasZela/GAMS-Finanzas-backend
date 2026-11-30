@@ -81,6 +81,13 @@ config/       Seguridad (JWT, roles, CORS) y datos iniciales
   (`PoliticaPrivacidad.VERSION`) y todos la aceptan de nuevo. Cada persona puede **descargar todos sus datos**
   en un JSON (sin la contraseña ni su hash) y **eliminar su cuenta** confirmando con su contraseña (5 intentos
   equivocados → 15 minutos de espera). La cuenta demo y los administradores no pueden eliminarse a sí mismos.
+- **Recuperar la contraseña:** `POST /api/auth/recuperar` con el usuario o el correo responde **siempre** `204`,
+  exista o no la cuenta (así nadie averigua quién está registrado), y el correo se envía en segundo plano para que
+  la respuesta tampoco tarde más. Si la cuenta existe, le llega un enlace de **un solo uso que vence en
+  30 minutos**: el código es de 256 bits al azar y en la base solo se guarda su huella SHA-256
+  (`usuario.token_recuperacion`). Al usarlo se borra, se quitan el bloqueo y los intentos fallidos, y un enlace
+  nuevo anula al anterior. Límites: 5 pedidos por IP cada 15 minutos y 3 correos por cuenta cada hora. A la cuenta
+  demo no se le envía nada.
 - Las contraseñas se guardan con **BCrypt**. Un token alterado (por ejemplo, cambiando el rol) se rechaza
   porque su firma deja de ser válida.
 - Ningún secreto está en el repositorio: la conexión a la base de datos, la clave de los tokens y la
@@ -172,6 +179,7 @@ Reglas de privacidad (las decide el backend, no el frontend):
 | Inyección de dependencias / Singleton | Constructores de servicios y controladores (beans de Spring) | Bajo acoplamiento; una sola instancia de cada servicio |
 | Chain of Responsibility | Cadena de filtros de `SecurityConfig` | Cada filtro (CORS, JWT, permisos) decide si la petición sigue |
 | Strategy | `PasswordEncoder` (BCrypt), `JwtEncoder`/`JwtDecoder` | Cambiar el algoritmo sin tocar el código que lo usa |
+| Strategy | `EnvioCorreo`: `CorreoBrevo` (producción) o `CorreoEnConsola` (local); `CorreoConfig` elige | Enviar correos de verdad o probarlos en la consola sin cambiar `RecuperacionService` |
 | Template Method | `ManejadorGlobalErrores` extiende `ResponseEntityExceptionHandler` | Reutilizar el manejo de errores de Spring y cambiar solo los mensajes |
 
 ## Base de datos (3FN)
@@ -409,6 +417,8 @@ aunque esa cuenta se elimine después.
 |---|---|---|---|
 | POST | `/api/auth/registro` | Público | Crear cuenta (rol USUARIO) con `nombres`, `apellidos`, `nombreUsuario`, correo, contraseña y `versionPolitica` (la política aceptada); devuelve el token |
 | POST | `/api/auth/login` | Público | Iniciar sesión con `usuario` (o el correo) y `password`; devuelve el token |
+| POST | `/api/auth/recuperar` | Público | `{ "usuario": "ana.torres" }` (o el correo): envía el enlace para cambiar la contraseña; siempre `204` |
+| POST | `/api/auth/restablecer` | Público | `{ "token": "...", "password": "..." }`: contraseña nueva con el enlace del correo (`400` si no es válido o venció) |
 | GET | `/api/auth/yo` | Con sesión | Datos del usuario de la sesión |
 | GET | `/api/estado` | Público | Comprobar que el API está en línea |
 | GET | `/api/movimientos` | FINANZAS_PROPIAS | Mis movimientos, del más reciente al más antiguo |
@@ -488,6 +498,11 @@ Requisitos: JDK 21 y una base de datos PostgreSQL (local o en [Neon](https://neo
    ```
 
 3. El API queda en <http://localhost:8080/api>.
+
+**Correos (recuperar la contraseña).** Se envían con la API de [Brevo](https://www.brevo.com) por HTTPS (el plan
+gratis de Render bloquea SMTP). Variables: `BREVO_API_KEY` (la clave de la API), `CORREO_REMITENTE` (un remitente
+verificado en Brevo) y `URL_FRONTEND` (la dirección de la página web, para armar el enlace). Sin `BREVO_API_KEY`
+no se envía nada: el correo, con su enlace, se escribe en la consola para probarlo en local.
 
 Al iniciar se crean dos usuarios si no existen:
 

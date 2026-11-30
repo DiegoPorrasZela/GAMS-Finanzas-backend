@@ -48,7 +48,8 @@ public class SecurityConfig {
                 .sessionManagement(sesion -> sesion.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(reglas -> reglas
                         // Públicas
-                        .requestMatchers(HttpMethod.POST, "/api/auth/registro", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/registro", "/api/auth/login",
+                                "/api/auth/recuperar", "/api/auth/restablecer").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/estado").permitAll()
                         // Página interna de errores de Spring: si se bloquea, cualquier error en una ruta
                         // pública (ej. JSON mal formado en el registro) se vería como un falso 401

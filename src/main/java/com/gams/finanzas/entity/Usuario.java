@@ -61,6 +61,13 @@ public class Usuario extends AuditableConEstado {
     @Column(name = "fecha_aceptacion_politica")
     private Instant fechaAceptacionPolitica;
 
+    /** Huella (SHA-256) del enlace para recuperar la contraseña; nunca el enlace mismo. */
+    @Column(name = "token_recuperacion", length = 255)
+    private String tokenRecuperacion;
+
+    @Column(name = "token_recuperacion_expira")
+    private Instant tokenRecuperacionExpira;
+
     @ManyToOne(optional = false)
     @JoinColumn(name = "rol_id")
     private Rol rol;
@@ -127,6 +134,30 @@ public class Usuario extends AuditableConEstado {
     /** Se mantiene igual al nombre completo de sus datos personales (hasta que se quite esta columna). */
     public void cambiarNombre(String nombre) {
         this.nombre = nombre;
+    }
+
+    // ---- Recuperar la contraseña ----
+
+    /** Guarda la huella del enlace nuevo (si había uno anterior, deja de servir). */
+    public void prepararRecuperacion(String huella, Instant expira) {
+        this.tokenRecuperacion = huella;
+        this.tokenRecuperacionExpira = expira;
+    }
+
+    /** ¿El enlace guardado sigue vigente? */
+    public boolean recuperacionVigente(Instant ahora) {
+        return tokenRecuperacion != null && tokenRecuperacionExpira != null && tokenRecuperacionExpira.isAfter(ahora);
+    }
+
+    /**
+     * Cambia la contraseña con el enlace: el enlace se borra (es de un solo uso) y se quitan el bloqueo y los
+     * intentos fallidos (quizás se bloqueó justamente por no recordarla).
+     */
+    public void restablecerPassword(String passwordEncriptada) {
+        this.password = passwordEncriptada;
+        this.tokenRecuperacion = null;
+        this.tokenRecuperacionExpira = null;
+        desbloquear();
     }
 
     // ---- Política de privacidad ----

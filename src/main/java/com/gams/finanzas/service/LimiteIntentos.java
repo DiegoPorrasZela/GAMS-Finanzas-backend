@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Predicate;
 
 import org.springframework.stereotype.Component;
 
@@ -61,5 +62,10 @@ public class LimiteIntentos {
     /** Olvida los intentos (ej. después de iniciar sesión correctamente). */
     public void olvidar(String clave) {
         ventanas.remove(clave);
+    }
+
+    /** Olvida todas las claves que cumplan la condición (ej. los inicios de sesión de una cuenta, desde cualquier IP). */
+    public void olvidarSi(Predicate<String> condicion) {
+        ventanas.keySet().removeIf(condicion);
     }
 }

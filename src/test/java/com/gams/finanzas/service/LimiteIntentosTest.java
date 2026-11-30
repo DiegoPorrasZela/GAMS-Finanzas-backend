@@ -39,6 +39,19 @@ class LimiteIntentosTest {
     }
 
     @Test
+    @DisplayName("Al recuperar la contraseña se olvidan los intentos de esa cuenta desde cualquier IP, no los de otras")
+    void olvidarSi() {
+        limite.registrar("login:1.1.1.1:ana", QUINCE_MINUTOS);
+        limite.registrar("login:2.2.2.2:ana", QUINCE_MINUTOS);
+        limite.registrar("login:1.1.1.1:luis", QUINCE_MINUTOS);
+        limite.olvidarSi(clave -> clave.endsWith(":ana"));
+        assertThatCode(() -> limite.verificar("login:1.1.1.1:ana", 1)).doesNotThrowAnyException();
+        assertThatCode(() -> limite.verificar("login:2.2.2.2:ana", 1)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> limite.verificar("login:1.1.1.1:luis", 1))
+                .isInstanceOf(DemasiadosIntentosException.class);
+    }
+
+    @Test
     @DisplayName("Cuando la ventana termina, los intentos anteriores ya no cuentan")
     void ventanaVencida() {
         limite.registrar("clave", Duration.ZERO);

@@ -3,8 +3,10 @@ package com.gams.finanzas.service;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -179,6 +181,20 @@ public class AuthService {
             return DatosPersonales.repartir(datos.nombre());
         }
         throw new DatosInvalidosException("Escribe tus nombres");
+    }
+
+    /**
+     * Olvida los intentos fallidos de inicio de sesión de una cuenta (desde cualquier IP, con su usuario o su
+     * correo). Se usa al recuperar la contraseña: ya demostró que es la dueña, debe poder entrar de inmediato.
+     */
+    public void olvidarIntentosDeLogin(Usuario usuario) {
+        Set<String> identificadores = new HashSet<>();
+        identificadores.add(normalizar(usuario.getEmail()));
+        if (usuario.getNombreUsuario() != null) {
+            identificadores.add(usuario.getNombreUsuario());
+        }
+        limiteIntentos.olvidarSi(clave -> clave.startsWith("login:")
+                && identificadores.contains(clave.substring(clave.lastIndexOf(':') + 1)));
     }
 
     private void anotarAcceso(Usuario usuario, RegistroAcceso.Motivo motivo) {

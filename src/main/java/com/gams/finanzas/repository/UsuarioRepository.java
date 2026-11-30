@@ -19,6 +19,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
     boolean existsByNombreUsuario(String nombreUsuario);
 
+    /** Busca por la huella del enlace de recuperación (el enlace mismo nunca se guarda). */
+    Optional<Usuario> findByTokenRecuperacion(String huella);
+
     /** Lo que se revisa en cada petición con sesión: el estado de la cuenta, su rol y el estado del rol. */
     interface EstadoSesion {
         EstadoRegistro getEstado();
