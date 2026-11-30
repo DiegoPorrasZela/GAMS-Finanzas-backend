@@ -3,14 +3,27 @@ package com.gams.finanzas.repository;
 import java.time.Instant;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.gams.finanzas.entity.Usuario;
 import com.gams.finanzas.entity.auditoria.EstadoRegistro;
 
-public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
+public interface UsuarioRepository extends JpaRepository<Usuario, Long>, JpaSpecificationExecutor<Usuario> {
+
+    /**
+     * Una página de cuentas con los filtros del administrador (ver BusquedaUsuarios). EntityGraph: trae el rol y
+     * los datos personales en la misma consulta (si no, serían 2 consultas más por cada cuenta de la página).
+     */
+    @Override
+    @EntityGraph(attributePaths = { "rol", "datosPersonales" })
+    Page<Usuario> findAll(Specification<Usuario> filtros, Pageable pagina);
 
     Optional<Usuario> findByEmail(String email);
 

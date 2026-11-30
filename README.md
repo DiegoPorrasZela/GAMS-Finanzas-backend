@@ -452,7 +452,7 @@ aunque esa cuenta se elimine después.
 | PUT | `/api/categorias/{id}` | CATEGORIAS_GESTIONAR | Editar categoría (no se puede cambiar el tipo si ya tiene movimientos) |
 | PUT | `/api/categorias/{id}/estado` | CATEGORIAS_GESTIONAR | Activar o desactivar una categoría: `{ "estado": "INACTIVO" }` |
 | DELETE | `/api/categorias/{id}` | CATEGORIAS_GESTIONAR | Eliminar categoría (solo si no tiene movimientos ni automáticos; si no, se desactiva) |
-| GET | `/api/usuarios` | USUARIOS_GESTIONAR | Listar usuarios con su estado, bloqueo y último acceso |
+| GET | `/api/usuarios` | USUARIOS_GESTIONAR | Una página de cuentas (las más recientes primero) con su estado, bloqueo, último acceso y si aceptó la política: `?texto=lucia&rol=USUARIO&estado=ACTIVO&pagina=0&tamano=10` (todo opcional; el texto busca en el nombre, el usuario y el correo sin importar mayúsculas ni tildes; máximo 50 por página) |
 | PUT | `/api/usuarios/{id}/rol` | USUARIOS_GESTIONAR | Cambiar el rol de una cuenta: `{ "rol": "ANALISTA" }` (no el propio) |
 | GET | `/api/roles` | ROLES_GESTIONAR o USUARIOS_GESTIONAR | Roles con sus permisos |
 | GET | `/api/permisos` | ROLES_GESTIONAR | Permisos que existen |

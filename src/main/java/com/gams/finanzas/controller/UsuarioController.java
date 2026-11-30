@@ -1,7 +1,5 @@
 package com.gams.finanzas.controller;
 
-import java.util.List;
-
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -12,12 +10,15 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.gams.finanzas.dto.CambioRolRequest;
 import com.gams.finanzas.dto.EstadoRequest;
+import com.gams.finanzas.dto.PaginaResponse;
 import com.gams.finanzas.dto.UsuarioAdminResponse;
+import com.gams.finanzas.entity.auditoria.EstadoRegistro;
 import com.gams.finanzas.service.JwtService;
 import com.gams.finanzas.service.UsuarioService;
 
@@ -34,9 +35,15 @@ public class UsuarioController {
         this.usuarioService = usuarioService;
     }
 
+    /**
+     * Una página de cuentas: ?texto=lucia&rol=USUARIO&estado=ACTIVO&pagina=0&tamano=10 (todo opcional).
+     * El texto busca en el nombre, el usuario y el correo, sin importar mayúsculas ni tildes.
+     */
     @GetMapping
-    public List<UsuarioAdminResponse> listar() {
-        return usuarioService.listar();
+    public PaginaResponse<UsuarioAdminResponse> buscar(@RequestParam(required = false) String texto,
+            @RequestParam(required = false) String rol, @RequestParam(required = false) EstadoRegistro estado,
+            @RequestParam(defaultValue = "0") int pagina, @RequestParam(defaultValue = "10") int tamano) {
+        return usuarioService.buscar(texto, rol, estado, pagina, tamano);
     }
 
     /** Desactivar o reactivar una cuenta: { "estado": "INACTIVO" } (no la propia). */
