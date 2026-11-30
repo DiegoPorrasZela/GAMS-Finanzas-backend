@@ -117,6 +117,11 @@ public class Usuario extends AuditableConEstado {
         registradoPor(nombreUsuario);
     }
 
+    /** Se mantiene igual al nombre completo de sus datos personales (hasta que se quite esta columna). */
+    public void cambiarNombre(String nombre) {
+        this.nombre = nombre;
+    }
+
     public void cambiarRol(Rol rol) {
         this.rol = rol;
     }

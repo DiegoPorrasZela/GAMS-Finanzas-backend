@@ -9,9 +9,15 @@ import jakarta.validation.constraints.Size;
 
 public record RegistroRequest(
 
-        @NotBlank(message = "El nombre es obligatorio")
+        // Nombre completo: lo enviaba la versión anterior del frontend. La actual envía nombres y apellidos.
         @Size(max = 80, message = "El nombre no puede tener más de 80 caracteres")
         String nombre,
+
+        @Size(max = 80, message = "Los nombres no pueden tener más de 80 caracteres")
+        String nombres,
+
+        @Size(max = 80, message = "Los apellidos no pueden tener más de 80 caracteres")
+        String apellidos,
 
         // Opcional solo para no romper la versión anterior del frontend: si no llega, se propone uno
         // a partir del correo. El frontend actual siempre lo envía.

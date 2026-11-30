@@ -63,6 +63,7 @@ public class SecurityConfig {
                         .hasAnyAuthority(Permiso.ROLES_GESTIONAR, Permiso.USUARIOS_GESTIONAR)
                         .requestMatchers("/api/roles/**", "/api/permisos/**").hasAuthority(Permiso.ROLES_GESTIONAR)
                         .requestMatchers("/api/reportes/**").hasAuthority(Permiso.REPORTES_VER)
+                        .requestMatchers("/api/perfil/**").hasAuthority(Permiso.PERFIL_PROPIO)
                         .requestMatchers("/api/movimientos/**", "/api/recurrentes/**", "/api/presupuestos/**",
                                 "/api/metas/**").hasAuthority(Permiso.FINANZAS_PROPIAS)
                         // Lo demás (ej. /api/auth/yo) solo requiere sesión

@@ -162,6 +162,13 @@ erDiagram
     MOVIMIENTO_RECURRENTE |o--o{ MOVIMIENTO : "genera"
     USUARIO ||--o{ REGISTRO_ACCESO : "intenta entrar"
     USUARIO ||--o{ ACTIVIDAD_DIARIA : "usa la app"
+    USUARIO ||--|| DATOS_PERSONALES : "tiene"
+    SEXO |o--o{ DATOS_PERSONALES : "describe"
+    ESTADO_CIVIL |o--o{ DATOS_PERSONALES : "describe"
+    DISTRITO |o--o{ DATOS_PERSONALES : "vive en"
+    PAIS ||--o{ DEPARTAMENTO : "tiene"
+    DEPARTAMENTO ||--o{ PROVINCIA : "tiene"
+    PROVINCIA ||--o{ DISTRITO : "tiene"
 
     ROL {
         bigint id PK
@@ -255,6 +262,49 @@ erDiagram
         bigint usuario_id FK "único junto con fecha"
         date fecha
     }
+    DATOS_PERSONALES {
+        bigint id PK
+        bigint usuario_id FK "único (uno por cuenta)"
+        varchar nombres
+        varchar apellidos "opcional"
+        bigint sexo_id FK "opcional"
+        bigint estado_civil_id FK "opcional"
+        bigint distrito_id FK "opcional"
+        date fecha_nacimiento "opcional"
+    }
+    SEXO {
+        bigint id PK
+        varchar descripcion UK
+        varchar estado
+    }
+    ESTADO_CIVIL {
+        bigint id PK
+        varchar descripcion UK
+        varchar estado
+    }
+    PAIS {
+        bigint id PK
+        varchar nombre
+        char codigo_iso "PE"
+    }
+    DEPARTAMENTO {
+        bigint id PK "= código INEI (Lima = 15)"
+        bigint pais_id FK
+        char codigo_ubigeo "2 dígitos"
+        varchar nombre
+    }
+    PROVINCIA {
+        bigint id PK "= código INEI (1501)"
+        bigint departamento_id FK
+        char codigo_ubigeo "4 dígitos"
+        varchar nombre
+    }
+    DISTRITO {
+        bigint id PK "= código INEI (150122)"
+        bigint provincia_id FK
+        char codigo_ubigeo "6 dígitos"
+        varchar nombre
+    }
 ```
 
 | Tabla | Columnas |
@@ -271,6 +321,18 @@ erDiagram
 | `aporte` | id, meta_id → meta_ahorro, monto (> 0), fecha |
 | `registro_acceso` | id, usuario_id → usuario, exitoso, motivo; el momento del intento es su `fecha_creacion` |
 | `actividad_diaria` | id, usuario_id → usuario, fecha; un registro por usuario y día de uso |
+| `datos_personales` | id, usuario_id → usuario (único), nombres, apellidos, sexo_id → sexo, estado_civil_id → estado_civil, distrito_id → distrito, fecha_nacimiento; todo opcional salvo los nombres |
+| `sexo` | id, descripcion (única), estado: Femenino, Masculino, Otro, Prefiero no decir |
+| `estado_civil` | id, descripcion (única), estado: Soltero(a), Casado(a), Conviviente, Divorciado(a), Viudo(a) |
+| `pais` | id, nombre, codigo_iso |
+| `departamento` | id, pais_id → pais, codigo_ubigeo (2 dígitos), nombre |
+| `provincia` | id, departamento_id → departamento, codigo_ubigeo (4 dígitos), nombre |
+| `distrito` | id, provincia_id → provincia, codigo_ubigeo (6 dígitos), nombre |
+
+**Ubigeo:** los 25 departamentos, 196 provincias y 1,893 distritos del Perú se cargan en la migración `V14` con
+los códigos del INEI (fuente: [ubigeo-peru-aumentado](https://github.com/jmcastagnetto/ubigeo-peru-aumentado),
+columna `inei`). El `id` de cada lugar es su propio código (Miraflores = 150122), así cualquier registro se puede
+rastrear hasta la fuente oficial. `V15` corrige las mayúsculas de dos nombres ("Villa El Salvador").
 
 Cómo cumple cada forma normal:
 
@@ -283,6 +345,12 @@ Cómo cumple cada forma normal:
   meta es la suma de sus `aporte` y lo libre en ahorros es (separado − retirado − aportado). Guardar esos
   totales sería redundante y podrían quedar desactualizados. Por lo mismo, en un pago en dólares no se guarda la
   tasa de cambio: es `monto / monto_original`.
+- **Datos personales aparte de la cuenta:** `usuario` guarda lo necesario para entrar (usuario, correo,
+  contraseña, rol) y `datos_personales` lo que describe a la persona. El sexo, el estado civil y la ubicación
+  son tablas propias: así no se repite el texto en cada fila ni se escribe "Soltero" de tres formas distintas.
+- **La ubicación se guarda solo con `distrito_id`:** la provincia y el departamento se obtienen subiendo por
+  `distrito → provincia → departamento`. Guardarlos también sería una dependencia transitiva y podría quedar
+  un distrito de Lima "dentro" de Cusco.
 - **El ícono y el color** dependen solo de la categoría (no de cada movimiento): por eso viven en `categoria`
   y el movimiento los obtiene por `categoria_id`.
 
@@ -296,8 +364,8 @@ Todas las tablas tienen tres columnas de auditoría (en el diagrama se omiten pa
 | `fecha_actualizacion` | Fecha y hora de la última modificación | Un **trigger** en cada `UPDATE`: es correcta aunque el cambio venga de otra versión de la app o de un `UPDATE` manual |
 | `usuario_registro` | Nombre de usuario de quien lo creó; `sistema` si lo creó la aplicación (datos iniciales y movimientos que generan los automáticos) | `AuditoriaListener` (lo toma del token de la sesión) |
 
-Las tablas maestras (`rol`, `usuario`, `categoria`) tienen además `estado` (`ACTIVO` / `INACTIVO`): un registro
-inactivo se conserva pero deja de usarse. Las tablas de dinero (movimientos, aportes, metas, presupuestos,
+Las tablas maestras (`rol`, `permiso`, `usuario`, `categoria`, `sexo`, `estado_civil` y las del ubigeo) tienen
+además `estado` (`ACTIVO` / `INACTIVO`): un registro inactivo se conserva pero deja de usarse. Las tablas de dinero (movimientos, aportes, metas, presupuestos,
 automáticos) no lo llevan: un movimiento "inactivo" obligaría a filtrarlo en cada suma del saldo, y un solo olvido
 descuadraría el dinero. `usuario_registro` se guarda como texto a propósito: el dato de auditoría se conserva
 aunque esa cuenta se elimine después.
@@ -306,7 +374,7 @@ aunque esa cuenta se elimine después.
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/auth/registro` | Público | Crear cuenta (rol USUARIO) con nombre, `nombreUsuario`, correo y contraseña; devuelve el token |
+| POST | `/api/auth/registro` | Público | Crear cuenta (rol USUARIO) con `nombres`, `apellidos`, `nombreUsuario`, correo y contraseña; devuelve el token |
 | POST | `/api/auth/login` | Público | Iniciar sesión con `usuario` (o el correo) y `password`; devuelve el token |
 | GET | `/api/auth/yo` | Con sesión | Datos del usuario de la sesión |
 | GET | `/api/estado` | Público | Comprobar que el API está en línea |
@@ -341,6 +409,15 @@ aunque esa cuenta se elimine después.
 | PUT | `/api/usuarios/{id}/estado` | USUARIOS_GESTIONAR | Desactivar o reactivar una cuenta: `{ "estado": "INACTIVO" }` (no la propia) |
 | POST | `/api/usuarios/{id}/desbloquear` | USUARIOS_GESTIONAR | Quitar el bloqueo por contraseñas equivocadas |
 | DELETE | `/api/usuarios/{id}` | USUARIOS_GESTIONAR | Eliminar **definitivamente** una cuenta y todos sus datos (no la propia) |
+| GET | `/api/perfil` | PERFIL_PROPIO | Mis datos personales, usuario, correo y rol |
+| PUT | `/api/perfil` | PERFIL_PROPIO | Actualizar nombres, apellidos, sexo, estado civil, distrito y fecha de nacimiento (edad de 10 a 120 años) |
+| PUT | `/api/perfil/usuario` | PERFIL_PROPIO | Cambiar mi nombre de usuario; devuelve un token nuevo |
+| PUT | `/api/perfil/password` | PERFIL_PROPIO | Cambiar mi contraseña: `{ "actual": "...", "nueva": "..." }` |
+| GET | `/api/catalogos/sexos` | Con sesión | Opciones de sexo activas |
+| GET | `/api/catalogos/estados-civiles` | Con sesión | Opciones de estado civil activas |
+| GET | `/api/ubigeo/departamentos` | Con sesión | Departamentos del Perú |
+| GET | `/api/ubigeo/departamentos/{id}/provincias` | Con sesión | Provincias de un departamento |
+| GET | `/api/ubigeo/provincias/{id}/distritos` | Con sesión | Distritos de una provincia |
 
 Ejemplo de cuerpo para crear un movimiento:
 

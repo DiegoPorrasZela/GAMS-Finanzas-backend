@@ -16,6 +16,7 @@ import com.gams.finanzas.dto.AuthResponse;
 import com.gams.finanzas.dto.LoginRequest;
 import com.gams.finanzas.dto.RegistroRequest;
 import com.gams.finanzas.dto.UsuarioResponse;
+import com.gams.finanzas.entity.DatosPersonales;
 import com.gams.finanzas.entity.RegistroAcceso;
 import com.gams.finanzas.entity.Rol;
 import com.gams.finanzas.entity.Usuario;
@@ -24,6 +25,7 @@ import com.gams.finanzas.exception.CredencialesInvalidasException;
 import com.gams.finanzas.exception.CuentaBloqueadaException;
 import com.gams.finanzas.exception.CuentaInactivaException;
 import com.gams.finanzas.exception.DatosInvalidosException;
+import com.gams.finanzas.repository.DatosPersonalesRepository;
 import com.gams.finanzas.repository.RegistroAccesoRepository;
 import com.gams.finanzas.repository.RolRepository;
 import com.gams.finanzas.repository.UsuarioRepository;
@@ -53,10 +55,12 @@ public class AuthService {
     private final LimiteIntentos limiteIntentos;
     private final RegistroAccesoRepository registroAccesoRepository;
     private final RegistroActividad registroActividad;
+    private final DatosPersonalesRepository datosPersonalesRepository;
 
     public AuthService(UsuarioRepository usuarioRepository, RolRepository rolRepository,
             PasswordEncoder passwordEncoder, JwtService jwtService, LimiteIntentos limiteIntentos,
-            RegistroAccesoRepository registroAccesoRepository, RegistroActividad registroActividad) {
+            RegistroAccesoRepository registroAccesoRepository, RegistroActividad registroActividad,
+            DatosPersonalesRepository datosPersonalesRepository) {
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
@@ -64,6 +68,7 @@ public class AuthService {
         this.limiteIntentos = limiteIntentos;
         this.registroAccesoRepository = registroAccesoRepository;
         this.registroActividad = registroActividad;
+        this.datosPersonalesRepository = datosPersonalesRepository;
     }
 
     @Transactional
@@ -83,10 +88,14 @@ public class AuthService {
         }
 
         Rol rolUsuario = rolRepository.findByNombre(Rol.USUARIO).orElseThrow();
-        Usuario nuevo = new Usuario(datos.nombre().trim(), nombreUsuario, email,
+        DatosPersonales.Nombre persona = nombreDelRegistro(datos);
+        Usuario nuevo = new Usuario(persona.completo(), nombreUsuario, email,
                 passwordEncoder.encode(datos.password()), rolUsuario);
         nuevo.registradoPorSiMismo();
         Usuario usuario = usuarioRepository.save(nuevo);
+        DatosPersonales datosPersonales = new DatosPersonales(usuario, persona.nombres(), persona.apellidos());
+        datosPersonales.registradoPorSiMismo();
+        datosPersonalesRepository.save(datosPersonales);
         limiteIntentos.registrar(claveIntentos, ESPERA_REGISTRO);
         return iniciarSesion(usuario);
     }
@@ -152,6 +161,18 @@ public class AuthService {
                     NombresDeUsuario.desdeCorreo(usuario.getEmail(), usuarioRepository::existsByNombreUsuario));
         }
         return iniciarSesion(usuario);
+    }
+
+    /** Nombres y apellidos (frontend actual) o, si solo llegó el nombre completo (frontend anterior), repartido. */
+    private static DatosPersonales.Nombre nombreDelRegistro(RegistroRequest datos) {
+        if (datos.nombres() != null && !datos.nombres().isBlank()) {
+            String apellidos = datos.apellidos() == null || datos.apellidos().isBlank() ? null : datos.apellidos().trim();
+            return new DatosPersonales.Nombre(datos.nombres().trim(), apellidos);
+        }
+        if (datos.nombre() != null && !datos.nombre().isBlank()) {
+            return DatosPersonales.repartir(datos.nombre());
+        }
+        throw new DatosInvalidosException("Escribe tus nombres");
     }
 
     private void anotarAcceso(Usuario usuario, RegistroAcceso.Motivo motivo) {
