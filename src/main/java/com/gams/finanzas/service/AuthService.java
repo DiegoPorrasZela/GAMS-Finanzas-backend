@@ -3,6 +3,7 @@ package com.gams.finanzas.service;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Optional;
 
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,7 +23,8 @@ import com.gams.finanzas.repository.RolRepository;
 import com.gams.finanzas.repository.UsuarioRepository;
 
 /**
- * Registro e inicio de sesión. Las cuentas nuevas siempre tienen el rol USUARIO.
+ * Registro e inicio de sesión. Se inicia sesión con el nombre de usuario (o con el correo, por si alguien no
+ * recuerda su usuario). Las cuentas nuevas siempre tienen el rol USUARIO.
  * Los intentos se limitan por dirección IP para que nadie pruebe contraseñas ni cree cuentas sin parar.
  */
 @Service
@@ -30,7 +32,7 @@ public class AuthService {
 
     private static final int MAXIMO_BYTES_PASSWORD = 72;
 
-    // Contraseñas equivocadas seguidas para un mismo correo desde una misma IP
+    // Contraseñas equivocadas seguidas para una misma cuenta desde una misma IP
     private static final int MAXIMO_LOGINS_FALLIDOS = 5;
     private static final Duration ESPERA_LOGIN = Duration.ofMinutes(15);
     // Cuentas nuevas desde una misma IP (holgado: en la universidad muchos comparten la misma IP)
@@ -61,6 +63,7 @@ public class AuthService {
         if (usuarioRepository.existsByEmail(email)) {
             throw new ConflictoException("Ya existe una cuenta con el correo " + email);
         }
+        String nombreUsuario = nombreUsuarioParaRegistro(datos, email);
         // BCrypt acepta hasta 72 bytes, no 72 caracteres: una tilde o una ñ ocupan 2 bytes
         if (datos.password().getBytes(StandardCharsets.UTF_8).length > MAXIMO_BYTES_PASSWORD) {
             throw new DatosInvalidosException(
@@ -68,27 +71,54 @@ public class AuthService {
         }
 
         Rol rolUsuario = rolRepository.findByNombre(Rol.USUARIO).orElseThrow();
-        Usuario usuario = usuarioRepository.save(
-                new Usuario(datos.nombre().trim(), email, passwordEncoder.encode(datos.password()), rolUsuario));
+        Usuario usuario = usuarioRepository.save(new Usuario(datos.nombre().trim(), nombreUsuario, email,
+                passwordEncoder.encode(datos.password()), rolUsuario));
         limiteIntentos.registrar(claveIntentos, ESPERA_REGISTRO);
         return iniciarSesion(usuario);
     }
 
-    @Transactional(readOnly = true)
+    /** No es readOnly: a una cuenta antigua sin nombre de usuario se le asigna uno al entrar. */
+    @Transactional
     public AuthResponse login(LoginRequest datos, String ip) {
-        String email = normalizar(datos.email());
-        // Por IP y correo: quien falla no bloquea esa cuenta a los demás (ej. la cuenta demo)
-        String claveIntentos = "login:" + ip + ":" + email;
+        String identificador = datos.identificador();
+        if (identificador == null) {
+            throw new DatosInvalidosException("Escribe tu usuario");
+        }
+        identificador = normalizar(identificador);
+        // Por IP y cuenta: quien falla no bloquea esa cuenta a los demás (ej. la cuenta demo)
+        String claveIntentos = "login:" + ip + ":" + identificador;
         limiteIntentos.verificar(claveIntentos, MAXIMO_LOGINS_FALLIDOS);
 
-        Usuario usuario = usuarioRepository.findByEmail(email)
+        Usuario usuario = buscarPorIdentificador(identificador)
                 .filter(encontrado -> passwordEncoder.matches(datos.password(), encontrado.getPassword()))
                 .orElseThrow(() -> {
                     limiteIntentos.registrar(claveIntentos, ESPERA_LOGIN);
                     return new CredencialesInvalidasException();
                 });
         limiteIntentos.olvidar(claveIntentos);
+        if (usuario.getNombreUsuario() == null) {
+            usuario.asignarNombreUsuario(
+                    NombresDeUsuario.desdeCorreo(usuario.getEmail(), usuarioRepository::existsByNombreUsuario));
+        }
         return iniciarSesion(usuario);
+    }
+
+    private Optional<Usuario> buscarPorIdentificador(String identificador) {
+        return NombresDeUsuario.esCorreo(identificador)
+                ? usuarioRepository.findByEmail(identificador)
+                : usuarioRepository.findByNombreUsuario(identificador);
+    }
+
+    /** El que eligió (si está libre) o, si no envió ninguno, uno propuesto a partir del correo. */
+    private String nombreUsuarioParaRegistro(RegistroRequest datos, String email) {
+        if (datos.nombreUsuario() == null || datos.nombreUsuario().isBlank()) {
+            return NombresDeUsuario.desdeCorreo(email, usuarioRepository::existsByNombreUsuario);
+        }
+        String nombreUsuario = NombresDeUsuario.normalizar(datos.nombreUsuario());
+        if (usuarioRepository.existsByNombreUsuario(nombreUsuario)) {
+            throw new ConflictoException("El usuario \"" + nombreUsuario + "\" ya está en uso: elige otro");
+        }
+        return nombreUsuario;
     }
 
     private AuthResponse iniciarSesion(Usuario usuario) {

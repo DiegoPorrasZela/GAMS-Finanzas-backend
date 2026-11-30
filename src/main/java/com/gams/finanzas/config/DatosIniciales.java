@@ -29,6 +29,7 @@ import com.gams.finanzas.repository.MovimientoRepository;
 import com.gams.finanzas.repository.PresupuestoMensualRepository;
 import com.gams.finanzas.repository.RolRepository;
 import com.gams.finanzas.repository.UsuarioRepository;
+import com.gams.finanzas.service.NombresDeUsuario;
 
 /**
  * Al iniciar, crea el administrador y un usuario demo (con movimientos de ejemplo) si aún no existen.
@@ -38,6 +39,8 @@ import com.gams.finanzas.repository.UsuarioRepository;
 public class DatosIniciales implements CommandLineRunner {
 
     public static final String EMAIL_DEMO = "demo@gams.pe";
+    public static final String USUARIO_DEMO = "demo";
+    private static final String USUARIO_ADMIN = "admin";
 
     private static final Logger log = LoggerFactory.getLogger(DatosIniciales.class);
 
@@ -81,10 +84,10 @@ public class DatosIniciales implements CommandLineRunner {
         }
         usuarioRepository.findByEmail(adminEmail).ifPresentOrElse(
                 this::sincronizarPasswordAdmin,
-                () -> crearUsuario("Administrador", adminEmail, adminPassword, Rol.ADMIN));
+                () -> crearUsuario("Administrador", USUARIO_ADMIN, adminEmail, adminPassword, Rol.ADMIN));
 
         if (!usuarioRepository.existsByEmail(EMAIL_DEMO)) {
-            Usuario demo = crearUsuario("Usuario Demo", EMAIL_DEMO, demoPassword, Rol.USUARIO);
+            Usuario demo = crearUsuario("Usuario Demo", USUARIO_DEMO, EMAIL_DEMO, demoPassword, Rol.USUARIO);
             crearMovimientosDeEjemplo(demo);
         }
 
@@ -145,11 +148,14 @@ public class DatosIniciales implements CommandLineRunner {
         }
     }
 
-    private Usuario crearUsuario(String nombre, String email, String password, String nombreRol) {
+    private Usuario crearUsuario(String nombre, String nombreUsuario, String email, String password,
+            String nombreRol) {
         Rol rol = rolRepository.findByNombre(nombreRol)
                 .orElseThrow(() -> new IllegalStateException("Falta el rol " + nombreRol + " en la base de datos"));
         log.info("Creando usuario inicial {} ({})", email, nombreRol);
-        return usuarioRepository.save(new Usuario(nombre, email, passwordEncoder.encode(password), rol));
+        // Si otra cuenta ya usa ese nombre de usuario, se toma el primero libre (admin2, demo2...)
+        String libre = NombresDeUsuario.desdeCorreo(nombreUsuario + "@", usuarioRepository::existsByNombreUsuario);
+        return usuarioRepository.save(new Usuario(nombre, libre, email, passwordEncoder.encode(password), rol));
     }
 
     private void crearMovimientosDeEjemplo(Usuario demo) {

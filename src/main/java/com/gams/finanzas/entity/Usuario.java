@@ -20,6 +20,13 @@ public class Usuario {
     @Column(nullable = false, length = 80)
     private String nombre;
 
+    /**
+     * Con él se inicia sesión (siempre en minúsculas). Puede faltar solo en cuentas creadas por la versión
+     * anterior de la aplicación: AuthService se lo asigna en su próximo inicio de sesión.
+     */
+    @Column(name = "nombre_usuario", unique = true, length = 50)
+    private String nombreUsuario;
+
     @Column(nullable = false, unique = true, length = 120)
     private String email;
 
@@ -35,11 +42,17 @@ public class Usuario {
         // Requerido por JPA
     }
 
-    public Usuario(String nombre, String email, String password, Rol rol) {
+    public Usuario(String nombre, String nombreUsuario, String email, String password, Rol rol) {
         this.nombre = nombre;
+        this.nombreUsuario = nombreUsuario;
         this.email = email;
         this.password = password;
         this.rol = rol;
+    }
+
+    /** Recibe el nombre de usuario ya normalizado (ver NombresDeUsuario). */
+    public void asignarNombreUsuario(String nombreUsuario) {
+        this.nombreUsuario = nombreUsuario;
     }
 
     /** Recibe la contraseña ya encriptada con BCrypt. */
@@ -53,6 +66,10 @@ public class Usuario {
 
     public String getNombre() {
         return nombre;
+    }
+
+    public String getNombreUsuario() {
+        return nombreUsuario;
     }
 
     public String getEmail() {

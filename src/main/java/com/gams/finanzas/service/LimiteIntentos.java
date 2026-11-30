@@ -38,7 +38,9 @@ public class LimiteIntentos {
             return;
         }
         if (ventana.intentos() >= maximo) {
-            long minutos = Math.max(1, Duration.between(ahora, ventana.termina()).toMinutes() + 1);
+            // Minutos que faltan, redondeados hacia arriba: 14:30 -> 15, y 15:00 exactos -> 15 (no 16)
+            long milisegundos = Duration.between(ahora, ventana.termina()).toMillis();
+            long minutos = Math.max(1, (milisegundos + 59_999) / 60_000);
             throw new DemasiadosIntentosException("Demasiados intentos. Vuelve a intentarlo en "
                     + minutos + (minutos == 1 ? " minuto." : " minutos."));
         }

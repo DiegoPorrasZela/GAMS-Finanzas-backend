@@ -46,7 +46,8 @@ config/       Seguridad (JWT, roles, CORS) y datos iniciales
 
 ## Seguridad
 
-- **Autenticación:** `POST /api/auth/login` (o `/registro`) devuelve un **token JWT** firmado que dura 8 horas.
+- **Autenticación:** se inicia sesión con el **nombre de usuario** (también se acepta el correo, por si alguien
+  no recuerda su usuario). `POST /api/auth/login` (o `/registro`) devuelve un **token JWT** firmado que dura 8 horas.
   El cliente lo envía en cada petición con el header `Authorization: Bearer <token>`. El servidor no guarda
   sesiones (stateless): la sesión es el token, y cerrar sesión es descartarlo.
 - **Autorización por rol:** el token lleva el rol del usuario. `USUARIO` gestiona sus movimientos y ve las
@@ -140,6 +141,7 @@ erDiagram
     USUARIO {
         bigint id PK
         varchar nombre
+        varchar nombre_usuario UK "para iniciar sesión"
         varchar email UK
         varchar password "hash BCrypt"
         bigint rol_id FK
@@ -199,7 +201,7 @@ erDiagram
 | Tabla | Columnas |
 |---|---|
 | `rol` | id, nombre |
-| `usuario` | id, nombre, email (único), password (BCrypt), rol_id → rol |
+| `usuario` | id, nombre, nombre_usuario (único, para iniciar sesión), email (único), password (BCrypt), rol_id → rol |
 | `categoria` | id, nombre, tipo (`INGRESO`/`GASTO`), icono, color; nombre + tipo es único |
 | `movimiento` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto en soles (> 0), fecha, recurrente_id → movimiento_recurrente (opcional), moneda_original y monto_original (opcionales, los dos o ninguno) |
 | `movimiento_recurrente` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto, frecuencia, dia, proximo_cargo, activo |
@@ -225,8 +227,8 @@ Cómo cumple cada forma normal:
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| POST | `/api/auth/registro` | Público | Crear cuenta (rol USUARIO); devuelve el token |
-| POST | `/api/auth/login` | Público | Iniciar sesión; devuelve el token |
+| POST | `/api/auth/registro` | Público | Crear cuenta (rol USUARIO) con nombre, `nombreUsuario`, correo y contraseña; devuelve el token |
+| POST | `/api/auth/login` | Público | Iniciar sesión con `usuario` (o el correo) y `password`; devuelve el token |
 | GET | `/api/auth/yo` | Con sesión | Datos del usuario de la sesión |
 | GET | `/api/estado` | Público | Comprobar que el API está en línea |
 | GET | `/api/movimientos` | Con sesión | Mis movimientos, del más reciente al más antiguo |
@@ -286,6 +288,7 @@ Requisitos: JDK 21 y una base de datos PostgreSQL (local o en [Neon](https://neo
 
 Al iniciar se crean dos usuarios si no existen:
 
-- `admin@gams.pe` (ADMIN): su contraseña es la de `ADMIN_PASSWORD`. Si se cambia esa variable, la
+- Usuario `admin` (`admin@gams.pe`, ADMIN): su contraseña es la de `ADMIN_PASSWORD`. Si se cambia esa variable, la
   contraseña se actualiza en el siguiente inicio.
-- `demo@gams.pe` / `demo123` (USUARIO, con movimientos de ejemplo): cuenta pública para probar la aplicación.
+- Usuario `demo` / contraseña `demo123` (`demo@gams.pe`, USUARIO, con movimientos de ejemplo): cuenta pública
+  para probar la aplicación.
