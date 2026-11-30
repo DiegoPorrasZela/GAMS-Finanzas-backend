@@ -42,4 +42,15 @@ class DatosPersonalesNombreTest {
                 .isEqualTo("Diego Arturo Porras Zela");
         assertThat(new DatosPersonales.Nombre("Ana", null).completo()).isEqualTo("Ana");
     }
+
+    @Test
+    @DisplayName("El nombre de la cuenta sale de sus datos personales (ya no hay una copia en usuario)")
+    void nombreDeLaCuenta() {
+        Usuario ana = new Usuario("ana.torres", "ana@x.pe", "hash", null);
+        assertThat(ana.nombreCompleto()).isEqualTo("ana.torres"); // sin datos personales: su usuario
+        DatosPersonales datos = new DatosPersonales(ana, "Ana", "Torres Quispe");
+        assertThat(ana.nombreCompleto()).isEqualTo("Ana Torres Quispe");
+        datos.cambiarNombre("Ana María", "Torres Quispe");
+        assertThat(ana.nombreCompleto()).isEqualTo("Ana María Torres Quispe");
+    }
 }

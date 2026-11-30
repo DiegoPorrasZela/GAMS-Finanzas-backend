@@ -14,7 +14,7 @@ public record UsuarioResponse(Long id, String nombre, String nombreUsuario, Stri
         List<String> permisos, boolean politicaAceptada) {
 
     public static UsuarioResponse desde(Usuario usuario) {
-        return new UsuarioResponse(usuario.getId(), usuario.getNombre(), usuario.getNombreUsuario(),
+        return new UsuarioResponse(usuario.getId(), usuario.nombreCompleto(), usuario.getNombreUsuario(),
                 usuario.getEmail(), usuario.getRol().getNombre(), usuario.getRol().permisosActivos(),
                 usuario.aceptoPolitica(PoliticaPrivacidad.VERSION));
     }

@@ -39,7 +39,7 @@ public class JwtService {
                 .issuedAt(ahora)
                 .expiresAt(ahora.plus(horasDeSesion, ChronoUnit.HOURS))
                 .subject(String.valueOf(usuario.getId()))
-                .claim("nombre", usuario.getNombre())
+                .claim("nombre", usuario.nombreCompleto())
                 .claim("usuario", usuario.getNombreUsuario())
                 .claim("email", usuario.getEmail())
                 .claim("rol", usuario.getRol().getNombre())

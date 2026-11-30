@@ -87,8 +87,6 @@ public class PerfilService {
                 opcional(pedido.estadoCivilId(), estadoCivilRepository, "El estado civil elegido no existe"),
                 opcional(pedido.distritoId(), distritoRepository, "El distrito elegido no existe"),
                 pedido.fechaNacimiento());
-        // Mientras exista usuario.nombre (se quitará al final), se mantiene igual al nombre completo
-        usuario.cambiarNombre(datos.nombreCompleto());
         return respuesta(usuario, datos);
     }
 
@@ -124,14 +122,11 @@ public class PerfilService {
         usuario.cambiarPassword(passwordEncoder.encode(nueva));
     }
 
-    /**
-     * Los datos personales del usuario. Si no tiene (cuenta creada por la versión anterior de la app), se crean
-     * a partir de su nombre completo.
-     */
+    /** Los datos personales del usuario (si por algún motivo no tuviera, se crean con lo mínimo). */
     @Transactional
     public DatosPersonales datosDe(Usuario usuario) {
         return datosRepository.findByUsuarioId(usuario.getId())
-                .orElseGet(() -> datosRepository.save(DatosPersonales.desdeNombreCompleto(usuario)));
+                .orElseGet(() -> datosRepository.save(DatosPersonales.minimos(usuario)));
     }
 
     // ---- Listas para el formulario ----

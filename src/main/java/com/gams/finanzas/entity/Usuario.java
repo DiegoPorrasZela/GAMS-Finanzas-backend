@@ -5,13 +5,16 @@ import java.time.Instant;
 
 import com.gams.finanzas.entity.auditoria.AuditableConEstado;
 
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
 
 @Entity
@@ -22,14 +25,8 @@ public class Usuario extends AuditableConEstado {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, length = 80)
-    private String nombre;
-
-    /**
-     * Con él se inicia sesión (siempre en minúsculas). Puede faltar solo en cuentas creadas por la versión
-     * anterior de la aplicación: AuthService se lo asigna en su próximo inicio de sesión.
-     */
-    @Column(name = "nombre_usuario", unique = true, length = 50)
+    /** Con él se inicia sesión (siempre en minúsculas, único). */
+    @Column(name = "nombre_usuario", nullable = false, unique = true, length = 50)
     private String nombreUsuario;
 
     @Column(nullable = false, unique = true, length = 120)
@@ -72,12 +69,20 @@ public class Usuario extends AuditableConEstado {
     @JoinColumn(name = "rol_id")
     private Rol rol;
 
+    /**
+     * Los datos de la persona (nombres, apellidos...). El nombre ya no se guarda en usuario: vive solo en
+     * datos_personales (3FN: dos copias podrían contradecirse). Lado inverso de la relación 1 a 1.
+     * REMOVE: al eliminar la cuenta se eliminan sus datos (la base también lo hace con ON DELETE CASCADE, pero
+     * Hibernate tiene que saberlo para no quedarse con los datos en memoria apuntando a una cuenta borrada).
+     */
+    @OneToOne(mappedBy = "usuario", fetch = FetchType.LAZY, cascade = CascadeType.REMOVE)
+    private DatosPersonales datosPersonales;
+
     protected Usuario() {
         // Requerido por JPA
     }
 
-    public Usuario(String nombre, String nombreUsuario, String email, String password, Rol rol) {
-        this.nombre = nombre;
+    public Usuario(String nombreUsuario, String email, String password, Rol rol) {
         this.nombreUsuario = nombreUsuario;
         this.email = email;
         this.password = password;
@@ -131,9 +136,14 @@ public class Usuario extends AuditableConEstado {
         registradoPor(nombreUsuario);
     }
 
-    /** Se mantiene igual al nombre completo de sus datos personales (hasta que se quite esta columna). */
-    public void cambiarNombre(String nombre) {
-        this.nombre = nombre;
+    /** "Diego Arturo Porras Zela", o el nombre de usuario si (todavía) no tiene datos personales. */
+    public String nombreCompleto() {
+        return datosPersonales != null ? datosPersonales.nombreCompleto() : nombreUsuario;
+    }
+
+    /** Lo llama DatosPersonales al crearse: así los dos lados de la relación quedan conectados en memoria. */
+    void vincular(DatosPersonales datos) {
+        this.datosPersonales = datos;
     }
 
     // ---- Recuperar la contraseña ----
@@ -192,10 +202,6 @@ public class Usuario extends AuditableConEstado {
 
     public Long getId() {
         return id;
-    }
-
-    public String getNombre() {
-        return nombre;
     }
 
     public String getNombreUsuario() {

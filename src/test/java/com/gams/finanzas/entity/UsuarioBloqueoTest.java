@@ -15,7 +15,7 @@ class UsuarioBloqueoTest {
     private static final Duration QUINCE_MINUTOS = Duration.ofMinutes(15);
     private static final Instant AHORA = Instant.parse("2026-11-30T15:00:00Z");
 
-    private final Usuario usuario = new Usuario("Ana Torres", "ana.torres", "ana@x.pe", "hash", null);
+    private final Usuario usuario = new Usuario("ana.torres", "ana@x.pe", "hash", null);
 
     private void fallar(int veces) {
         for (int i = 0; i < veces; i++) {

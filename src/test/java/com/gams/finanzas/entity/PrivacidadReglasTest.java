@@ -17,7 +17,7 @@ class PrivacidadReglasTest {
     private static final Instant AHORA = Instant.parse("2026-11-30T15:00:00Z");
 
     private static Usuario cuenta(String email, String rol) {
-        return new Usuario("Ana Torres", "ana.torres", email, "hash", new Rol(rol));
+        return new Usuario("ana.torres", email, "hash", new Rol(rol));
     }
 
     @Test

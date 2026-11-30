@@ -91,8 +91,7 @@ public class AuthService {
 
         Rol rolUsuario = rolRepository.findByNombre(Rol.USUARIO).orElseThrow();
         DatosPersonales.Nombre persona = nombreDelRegistro(datos);
-        Usuario nuevo = new Usuario(persona.completo(), nombreUsuario, email,
-                passwordEncoder.encode(datos.password()), rolUsuario);
+        Usuario nuevo = new Usuario(nombreUsuario, email, passwordEncoder.encode(datos.password()), rolUsuario);
         nuevo.registradoPorSiMismo();
         if (datos.versionPolitica() != null) {
             if (!PoliticaPrivacidad.esVigente(datos.versionPolitica())) {
@@ -164,10 +163,6 @@ public class AuthService {
         usuario.registrarAccesoCorrecto(ahora);
         anotarAcceso(usuario, RegistroAcceso.Motivo.CORRECTO);
         registroActividad.registrar(usuario.getId());
-        if (usuario.getNombreUsuario() == null) {
-            usuario.asignarNombreUsuario(
-                    NombresDeUsuario.desdeCorreo(usuario.getEmail(), usuarioRepository::existsByNombreUsuario));
-        }
         return iniciarSesion(usuario);
     }
 
@@ -190,9 +185,7 @@ public class AuthService {
     public void olvidarIntentosDeLogin(Usuario usuario) {
         Set<String> identificadores = new HashSet<>();
         identificadores.add(normalizar(usuario.getEmail()));
-        if (usuario.getNombreUsuario() != null) {
-            identificadores.add(usuario.getNombreUsuario());
-        }
+        identificadores.add(usuario.getNombreUsuario());
         limiteIntentos.olvidarSi(clave -> clave.startsWith("login:")
                 && identificadores.contains(clave.substring(clave.lastIndexOf(':') + 1)));
     }

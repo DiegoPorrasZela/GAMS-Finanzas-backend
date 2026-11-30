@@ -43,7 +43,7 @@ class RecuperacionTest {
     @Test
     @DisplayName("El enlace vence a los 30 minutos")
     void vence() {
-        Usuario ana = new Usuario("Ana Torres", "ana.torres", "ana@x.pe", "hash", null);
+        Usuario ana = new Usuario("ana.torres", "ana@x.pe", "hash", null);
         ana.prepararRecuperacion("huella", AHORA.plus(RecuperacionService.VIGENCIA));
         assertThat(ana.recuperacionVigente(AHORA.plus(Duration.ofMinutes(29)))).isTrue();
         assertThat(ana.recuperacionVigente(AHORA.plus(Duration.ofMinutes(30)))).isFalse();
@@ -52,7 +52,7 @@ class RecuperacionTest {
     @Test
     @DisplayName("Al usarlo: cambia la contraseña, el enlace deja de servir y se quita el bloqueo")
     void unSoloUso() {
-        Usuario ana = new Usuario("Ana Torres", "ana.torres", "ana@x.pe", "hash", null);
+        Usuario ana = new Usuario("ana.torres", "ana@x.pe", "hash", null);
         for (int i = 0; i < 5; i++) {
             ana.registrarIntentoFallido(AHORA, 5, Duration.ofMinutes(15));
         }

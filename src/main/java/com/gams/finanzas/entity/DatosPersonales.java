@@ -59,6 +59,7 @@ public class DatosPersonales extends Auditable {
 
     public DatosPersonales(Usuario usuario, String nombres, String apellidos) {
         this.usuario = usuario;
+        usuario.vincular(this);
         cambiarNombre(nombres, apellidos);
     }
 
@@ -84,10 +85,9 @@ public class DatosPersonales extends Auditable {
         return new Nombre(String.join(" ", Arrays.copyOfRange(partes, 0, nombres)), apellidos);
     }
 
-    /** Para cuentas que solo tienen el nombre completo (creadas antes de esta tabla). */
-    public static DatosPersonales desdeNombreCompleto(Usuario usuario) {
-        Nombre nombre = repartir(usuario.getNombre());
-        return new DatosPersonales(usuario, nombre.nombres(), nombre.apellidos());
+    /** Por si una cuenta no tuviera datos personales: el nombre de usuario como nombre, hasta que lo complete. */
+    public static DatosPersonales minimos(Usuario usuario) {
+        return new DatosPersonales(usuario, usuario.getNombreUsuario(), null);
     }
 
     public void cambiarNombre(String nombres, String apellidos) {

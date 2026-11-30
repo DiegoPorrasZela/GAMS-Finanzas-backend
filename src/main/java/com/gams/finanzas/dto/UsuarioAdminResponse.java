@@ -22,7 +22,7 @@ public record UsuarioAdminResponse(
     public static UsuarioAdminResponse desde(Usuario usuario) {
         Instant ahora = Instant.now();
         boolean bloqueado = usuario.estaBloqueado(ahora);
-        return new UsuarioAdminResponse(usuario.getId(), usuario.getNombre(), usuario.getNombreUsuario(),
+        return new UsuarioAdminResponse(usuario.getId(), usuario.nombreCompleto(), usuario.getNombreUsuario(),
                 usuario.getEmail(), usuario.getRol().getNombre(), usuario.getEstado(), bloqueado,
                 bloqueado ? usuario.getBloqueadoHasta() : null, usuario.getIntentosFallidos(),
                 usuario.getUltimoAcceso(), usuario.getFechaCreacion());
