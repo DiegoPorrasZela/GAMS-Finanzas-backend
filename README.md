@@ -88,6 +88,12 @@ config/       Seguridad (JWT, roles, CORS) y datos iniciales
   (`usuario.token_recuperacion`). Al usarlo se borra, se quitan el bloqueo y los intentos fallidos, y un enlace
   nuevo anula al anterior. Límites: 5 pedidos por IP cada 15 minutos y 3 correos por cuenta cada hora. A la cuenta
   demo no se le envía nada.
+- **Cambiar la contraseña cierra las sesiones abiertas:** al cambiarla (en Mi perfil o con el enlace del correo) se
+  guarda `usuario.sesiones_validas_desde`, y el validador del token rechaza los emitidos antes de ese momento: si
+  alguien había robado una sesión, la pierde al instante. Quien hizo el cambio recibe una sesión nueva, y llega un
+  correo de aviso ("si no fuiste tú, recupera tu cuenta"), que se envía solo si el cambio se guardó.
+- **La cuenta demo está protegida:** la comparten todos los visitantes, así que no se bloquea, no se elimina y no se
+  le puede cambiar el usuario ni la contraseña (`409`).
 - Las contraseñas se guardan con **BCrypt**. Un token alterado (por ejemplo, cambiando el rol) se rechaza
   porque su firma deja de ser válida.
 - Ningún secreto está en el repositorio: la conexión a la base de datos, la clave de los tokens y la
@@ -239,6 +245,7 @@ erDiagram
         varchar token_recuperacion "hash del token"
         varchar version_politica "política de privacidad aceptada"
         timestamptz fecha_aceptacion_politica
+        timestamptz sesiones_validas_desde "cambio de contraseña"
         varchar estado "ACTIVO o INACTIVO"
     }
     CATEGORIA {
@@ -352,7 +359,7 @@ erDiagram
 | `rol` | id, nombre, descripcion, estado |
 | `permiso` | id, nombre (único), descripcion, estado |
 | `rol_permiso` | id, rol_id → rol, permiso_id → permiso; el par es único (tabla intermedia de la relación muchos a muchos) |
-| `usuario` | id, nombre_usuario (único y obligatorio, para iniciar sesión), email (único), password (BCrypt), rol_id → rol, version_politica y fecha_aceptacion_politica (las dos o ninguna) |
+| `usuario` | id, nombre_usuario (único y obligatorio, para iniciar sesión), email (único), password (BCrypt), rol_id → rol, version_politica y fecha_aceptacion_politica (las dos o ninguna), sesiones_validas_desde (los tokens emitidos antes no sirven) |
 | `categoria` | id, nombre, tipo (`INGRESO`/`GASTO`), icono, color; nombre + tipo es único |
 | `movimiento` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto en soles (> 0), fecha, recurrente_id → movimiento_recurrente (opcional), moneda_original y monto_original (opcionales, los dos o ninguno) |
 | `movimiento_recurrente` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto, frecuencia, dia, proximo_cargo, activo |
@@ -511,3 +518,18 @@ Al iniciar se crean dos usuarios si no existen:
   contraseña se actualiza en el siguiente inicio.
 - Usuario `demo` / contraseña `demo123` (`demo@gams.pe`, USUARIO, con movimientos de ejemplo): cuenta pública
   para probar la aplicación.
+
+### Usuarios de demostración
+
+Para que el panel de reportes tenga datos (necesita grupos de al menos 5 personas), la base tiene **30 cuentas
+ficticias** con correos `@demo.gams.pe` (ej. `lucia.ramos@demo.gams.pe`, contraseña `Demo2026`). Se crearon por el
+API como lo haría una persona: registro con la política aceptada, perfil (región, sexo y edad variados) y 6 meses de
+ingresos, gastos, ahorros, metas, presupuestos, pagos en dólares y movimientos automáticos. Solo se ajustaron en la
+base su fecha de registro y su último acceso, para simular que llegaron en distintos meses.
+
+Son datos inventados y se pueden borrar todos de una vez (las claves foráneas con `ON DELETE CASCADE` se llevan sus
+movimientos, metas y demás):
+
+```sql
+DELETE FROM usuario WHERE email LIKE '%@demo.gams.pe';
+```
