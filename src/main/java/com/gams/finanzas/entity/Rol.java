@@ -1,5 +1,7 @@
 package com.gams.finanzas.entity;
 
+import com.gams.finanzas.entity.auditoria.AuditableConEstado;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -10,7 +12,7 @@ import jakarta.persistence.Table;
 /** Rol de un usuario. Define qué puede hacer dentro de la aplicación (autorización). */
 @Entity
 @Table(name = "rol")
-public class Rol {
+public class Rol extends AuditableConEstado {
 
     public static final String ADMIN = "ADMIN";
     public static final String USUARIO = "USUARIO";

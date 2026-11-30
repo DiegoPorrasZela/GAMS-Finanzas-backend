@@ -94,7 +94,8 @@ flowchart LR
 | Meses de distinto largo: si el día elegido no existe (29, 30, 31) se usa el último día del mes y el mes siguiente vuelve al día elegido; el día 31 es "último día del mes" y la quincena es el 15 y el último día | `MovimientoRecurrente` (probado con `MovimientoRecurrenteTest`) | Un sueldo de fin de mes debe llegar el 28, 29, 30 o 31 según el mes |
 | Un automático se puede programar a futuro: su primer registro es la primera fecha del calendario desde el día indicado | `MovimientoRecurrente` | Ej. creado el 9 con pago el 15, el primero llega el 15 |
 | Al reanudar un automático no se registran los meses en pausa | `MovimientoRecurrente.reanudar()` | Pausar significa que esos meses no hubo ese ingreso o gasto |
-| No se puede borrar ni cambiar de tipo una categoría con movimientos | `CategoriaService` | Cambiaría el historial de los usuarios |
+| No se puede borrar ni cambiar de tipo una categoría con movimientos; en su lugar se **desactiva** | `CategoriaService` | Cambiaría el historial de los usuarios |
+| Una categoría inactiva no se ofrece para movimientos ni automáticos nuevos; los que ya la usan la conservan y se pueden editar | `CategoriaService.buscarParaUsar` y front | Retirar una categoría sin tocar el historial |
 | El presupuesto avisa si límite + ahorro supera los ingresos del mes | Front | Ayuda a planificar algo que sí se puede cumplir |
 | Un pago en dólares o euros guarda el monto en soles **y** el monto y la moneda originales (los dos o ninguno); solo USD y EUR | `MovimientoRequest`, `MovimientoService` y restricciones `CHECK` en la base | Se ve "US$ 10.00" tal como se pagó, pero todos los totales siguen en soles |
 | El saldo inicial y los ahorros se registran siempre en soles | `MovimientoService` | Son movimientos internos del dinero del usuario |
@@ -223,6 +224,22 @@ Cómo cumple cada forma normal:
 - **El ícono y el color** dependen solo de la categoría (no de cada movimiento): por eso viven en `categoria`
   y el movimiento los obtiene por `categoria_id`.
 
+### Auditoría
+
+Todas las tablas tienen tres columnas de auditoría (en el diagrama se omiten para que se lea mejor):
+
+| Columna | Qué guarda | Quién la pone |
+|---|---|---|
+| `fecha_creacion` | Fecha y hora en que se creó el registro (con zona horaria) | La base (`DEFAULT now()`) |
+| `fecha_actualizacion` | Fecha y hora de la última modificación | Un **trigger** en cada `UPDATE`: es correcta aunque el cambio venga de otra versión de la app o de un `UPDATE` manual |
+| `usuario_registro` | Nombre de usuario de quien lo creó; `sistema` si lo creó la aplicación (datos iniciales y movimientos que generan los automáticos) | `AuditoriaListener` (lo toma del token de la sesión) |
+
+Las tablas maestras (`rol`, `usuario`, `categoria`) tienen además `estado` (`ACTIVO` / `INACTIVO`): un registro
+inactivo se conserva pero deja de usarse. Las tablas de dinero (movimientos, aportes, metas, presupuestos,
+automáticos) no lo llevan: un movimiento "inactivo" obligaría a filtrarlo en cada suma del saldo, y un solo olvido
+descuadraría el dinero. `usuario_registro` se guarda como texto a propósito: el dato de auditoría se conserva
+aunque esa cuenta se elimine después.
+
 ## Endpoints
 
 | Método | Ruta | Acceso | Descripción |
@@ -252,7 +269,8 @@ Cómo cumple cada forma normal:
 | GET | `/api/categorias` | Con sesión | Listar categorías |
 | POST | `/api/categorias` | ADMIN | Crear categoría |
 | PUT | `/api/categorias/{id}` | ADMIN | Editar categoría (no se puede cambiar el tipo si ya tiene movimientos) |
-| DELETE | `/api/categorias/{id}` | ADMIN | Eliminar categoría (solo si no tiene movimientos) |
+| PUT | `/api/categorias/{id}/estado` | ADMIN | Activar o desactivar una categoría: `{ "estado": "INACTIVO" }` |
+| DELETE | `/api/categorias/{id}` | ADMIN | Eliminar categoría (solo si no tiene movimientos ni automáticos; si no, se desactiva) |
 | GET | `/api/usuarios` | ADMIN | Listar usuarios |
 | DELETE | `/api/usuarios/{id}` | ADMIN | Eliminar un usuario y sus movimientos (no la propia cuenta) |
 

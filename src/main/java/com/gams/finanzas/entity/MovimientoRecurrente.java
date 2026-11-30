@@ -6,6 +6,8 @@ import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.gams.finanzas.entity.auditoria.Auditable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -27,7 +29,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "movimiento_recurrente")
-public class MovimientoRecurrente {
+public class MovimientoRecurrente extends Auditable {
 
     private static final int QUINCENA = 15;
 

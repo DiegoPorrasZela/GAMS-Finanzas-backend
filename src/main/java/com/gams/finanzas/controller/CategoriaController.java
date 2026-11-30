@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.gams.finanzas.dto.CategoriaRequest;
 import com.gams.finanzas.dto.CategoriaResponse;
+import com.gams.finanzas.dto.EstadoRequest;
 import com.gams.finanzas.service.CategoriaService;
 
 import jakarta.validation.Valid;
@@ -43,6 +44,12 @@ public class CategoriaController {
     @PutMapping("/{id}")
     public CategoriaResponse actualizar(@PathVariable Long id, @Valid @RequestBody CategoriaRequest datos) {
         return categoriaService.actualizar(id, datos);
+    }
+
+    /** Desactivar: deja de ofrecerse para movimientos nuevos, pero los que ya la usan la conservan. */
+    @PutMapping("/{id}/estado")
+    public CategoriaResponse cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoRequest datos) {
+        return categoriaService.cambiarEstado(id, datos.estado());
     }
 
     @DeleteMapping("/{id}")

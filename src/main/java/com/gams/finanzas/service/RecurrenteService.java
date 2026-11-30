@@ -54,7 +54,7 @@ public class RecurrenteService {
         if (datos.fecha().isBefore(hoy.minusYears(1))) {
             throw new DatosInvalidosException("El primer registro no puede ser de hace más de un año");
         }
-        Categoria categoria = categoriaValida(datos.categoriaId());
+        Categoria categoria = categoriaValida(datos.categoriaId(), null);
         Frecuencia frecuencia = datos.frecuencia() != null ? datos.frecuencia() : Frecuencia.MENSUAL;
         MovimientoRecurrente recurrente = recurrenteRepository.save(new MovimientoRecurrente(
                 usuarioRepository.getReferenceById(usuarioId), categoria,
@@ -66,7 +66,8 @@ public class RecurrenteService {
     @Transactional
     public RecurrenteResponse actualizar(Long id, RecurrenteCambioRequest datos, Long usuarioId) {
         MovimientoRecurrente recurrente = buscarPropio(id, usuarioId);
-        recurrente.actualizar(datos.descripcion().trim(), datos.monto(), categoriaValida(datos.categoriaId()));
+        recurrente.actualizar(datos.descripcion().trim(), datos.monto(),
+                categoriaValida(datos.categoriaId(), recurrente.getCategoria()));
         if (datos.activo() && !recurrente.isActivo()) {
             recurrente.reanudar(LocalDate.now());
         } else if (!datos.activo() && recurrente.isActivo()) {
@@ -90,8 +91,8 @@ public class RecurrenteService {
         }
     }
 
-    private Categoria categoriaValida(Long categoriaId) {
-        Categoria categoria = categoriaService.buscarEntidad(categoriaId);
+    private Categoria categoriaValida(Long categoriaId, Categoria actual) {
+        Categoria categoria = categoriaService.buscarParaUsar(categoriaId, actual);
         if (categoria.esSaldoInicial()) {
             throw new DatosInvalidosException("El saldo inicial se registra una sola vez: no puede repetirse");
         }

@@ -1,5 +1,7 @@
 package com.gams.finanzas.entity;
 
+import com.gams.finanzas.entity.auditoria.AuditableConEstado;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -11,7 +13,7 @@ import jakarta.persistence.Table;
 
 @Entity
 @Table(name = "usuario")
-public class Usuario {
+public class Usuario extends AuditableConEstado {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -48,6 +50,11 @@ public class Usuario {
         this.email = email;
         this.password = password;
         this.rol = rol;
+    }
+
+    /** Para el registro: la cuenta la crea la misma persona (no hay sesión que lo indique). */
+    public void registradoPorSiMismo() {
+        registradoPor(nombreUsuario);
     }
 
     /** Recibe el nombre de usuario ya normalizado (ver NombresDeUsuario). */

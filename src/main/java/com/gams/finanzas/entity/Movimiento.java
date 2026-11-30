@@ -6,6 +6,8 @@ import java.time.LocalDate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import com.gams.finanzas.entity.auditoria.Auditable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -23,7 +25,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "movimiento")
-public class Movimiento {
+public class Movimiento extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -72,6 +74,9 @@ public class Movimiento {
             MovimientoRecurrente recurrente) {
         this.usuario = usuario;
         this.recurrente = recurrente;
+        if (recurrente != null) {
+            registradoPor(SISTEMA);
+        }
         actualizar(descripcion, monto, fecha, categoria);
     }
 

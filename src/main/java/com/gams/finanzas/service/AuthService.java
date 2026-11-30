@@ -71,8 +71,10 @@ public class AuthService {
         }
 
         Rol rolUsuario = rolRepository.findByNombre(Rol.USUARIO).orElseThrow();
-        Usuario usuario = usuarioRepository.save(new Usuario(datos.nombre().trim(), nombreUsuario, email,
-                passwordEncoder.encode(datos.password()), rolUsuario));
+        Usuario nuevo = new Usuario(datos.nombre().trim(), nombreUsuario, email,
+                passwordEncoder.encode(datos.password()), rolUsuario);
+        nuevo.registradoPorSiMismo();
+        Usuario usuario = usuarioRepository.save(nuevo);
         limiteIntentos.registrar(claveIntentos, ESPERA_REGISTRO);
         return iniciarSesion(usuario);
     }

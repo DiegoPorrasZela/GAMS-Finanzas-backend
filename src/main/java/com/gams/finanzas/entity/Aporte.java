@@ -3,6 +3,8 @@ package com.gams.finanzas.entity;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 
+import com.gams.finanzas.entity.auditoria.Auditable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -16,7 +18,7 @@ import jakarta.persistence.Table;
 /** Dinero que el usuario separó para una meta de ahorro. */
 @Entity
 @Table(name = "aporte")
-public class Aporte {
+public class Aporte extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -2,6 +2,8 @@ package com.gams.finanzas.entity;
 
 import java.math.BigDecimal;
 
+import com.gams.finanzas.entity.auditoria.Auditable;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -18,7 +20,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "presupuesto_mensual")
-public class PresupuestoMensual {
+public class PresupuestoMensual extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

@@ -1,5 +1,7 @@
 package com.gams.finanzas.entity;
 
+import com.gams.finanzas.entity.auditoria.AuditableConEstado;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,7 +14,7 @@ import jakarta.persistence.Table;
 /** Categoría de un movimiento. Su tipo (ingreso o gasto) define el tipo de todos sus movimientos. */
 @Entity
 @Table(name = "categoria")
-public class Categoria {
+public class Categoria extends AuditableConEstado {
 
     // Categorías del sistema: sostienen reglas de negocio, así que no se pueden renombrar ni eliminar
     /** Dinero con el que empieza el usuario (una sola vez por usuario). */

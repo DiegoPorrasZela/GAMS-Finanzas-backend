@@ -5,6 +5,8 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.gams.finanzas.entity.auditoria.Auditable;
+
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -24,7 +26,7 @@ import jakarta.persistence.Table;
  */
 @Entity
 @Table(name = "meta_ahorro")
-public class MetaAhorro {
+public class MetaAhorro extends Auditable {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

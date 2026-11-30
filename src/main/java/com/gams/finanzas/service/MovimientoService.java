@@ -56,7 +56,7 @@ public class MovimientoService {
     @Transactional
     public MovimientoResponse crear(MovimientoRequest datos, Long usuarioId) {
         Usuario usuario = usuarioRepository.getReferenceById(usuarioId);
-        Categoria categoria = categoriaService.buscarEntidad(datos.categoriaId());
+        Categoria categoria = categoriaService.buscarParaUsar(datos.categoriaId(), null);
         if (categoria.esSaldoInicial() && movimientoRepository.existsByUsuarioIdAndCategoriaId(usuarioId, categoria.getId())) {
             throw saldoInicialRepetido();
         }
@@ -80,7 +80,7 @@ public class MovimientoService {
     @Transactional
     public MovimientoResponse actualizar(Long id, MovimientoRequest datos, Long usuarioId) {
         Movimiento movimiento = buscarPropio(id, usuarioId);
-        Categoria categoria = categoriaService.buscarEntidad(datos.categoriaId());
+        Categoria categoria = categoriaService.buscarParaUsar(datos.categoriaId(), movimiento.getCategoria());
         if (categoria.esSaldoInicial()
                 && movimientoRepository.existsByUsuarioIdAndCategoriaIdAndIdNot(usuarioId, categoria.getId(), id)) {
             throw saldoInicialRepetido();

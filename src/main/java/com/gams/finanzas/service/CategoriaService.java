@@ -8,7 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.gams.finanzas.dto.CategoriaRequest;
 import com.gams.finanzas.dto.CategoriaResponse;
 import com.gams.finanzas.entity.Categoria;
+import com.gams.finanzas.entity.auditoria.EstadoRegistro;
 import com.gams.finanzas.exception.ConflictoException;
+import com.gams.finanzas.exception.DatosInvalidosException;
 import com.gams.finanzas.exception.RecursoNoEncontradoException;
 import com.gams.finanzas.repository.CategoriaRepository;
 import com.gams.finanzas.repository.MovimientoRecurrenteRepository;
@@ -72,9 +74,36 @@ public class CategoriaService {
         Categoria categoria = buscarEntidad(id);
         validarNoEsDelSistema(categoria);
         if (estaEnUso(id)) {
-            throw new ConflictoException("No se puede eliminar una categoría que ya tiene movimientos o automáticos");
+            throw new ConflictoException("No se puede eliminar una categoría que ya tiene movimientos o automáticos."
+                    + " Desactívala: dejará de aparecer para movimientos nuevos y los que ya la usan se conservan.");
         }
         categoriaRepository.delete(categoria);
+    }
+
+    @Transactional
+    public CategoriaResponse cambiarEstado(Long id, EstadoRegistro estado) {
+        Categoria categoria = buscarEntidad(id);
+        validarNoEsDelSistema(categoria);
+        if (estado == EstadoRegistro.ACTIVO) {
+            categoria.activar();
+        } else {
+            categoria.desactivar();
+        }
+        return CategoriaResponse.desde(categoria);
+    }
+
+    /**
+     * Para registrar algo nuevo con una categoría: tiene que existir y estar activa. Si el registro ya tenía esa
+     * categoría (se está editando otro dato), se acepta aunque esté inactiva.
+     */
+    @Transactional(readOnly = true)
+    public Categoria buscarParaUsar(Long id, Categoria actual) {
+        Categoria categoria = buscarEntidad(id);
+        if (!categoria.estaActivo() && (actual == null || !actual.getId().equals(categoria.getId()))) {
+            throw new DatosInvalidosException("La categoría \"" + categoria.getNombre()
+                    + "\" está desactivada: elige otra");
+        }
+        return categoria;
     }
 
     /** En uso = algún usuario la tiene en un movimiento o en un automático (aunque aún no haya registrado nada). */
