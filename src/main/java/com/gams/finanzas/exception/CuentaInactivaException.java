@@ -9,4 +9,8 @@ public class CuentaInactivaException extends RuntimeException {
     public CuentaInactivaException() {
         super("Tu cuenta está desactivada. Comunícate con el administrador para reactivarla.");
     }
+
+    public CuentaInactivaException(String mensaje) {
+        super(mensaje);
+    }
 }

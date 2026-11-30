@@ -137,6 +137,11 @@ public class AuthService {
             anotarAcceso(usuario, RegistroAcceso.Motivo.CUENTA_INACTIVA);
             throw new CuentaInactivaException();
         }
+        if (!usuario.getRol().estaActivo()) {
+            anotarAcceso(usuario, RegistroAcceso.Motivo.CUENTA_INACTIVA);
+            throw new CuentaInactivaException("El rol de tu cuenta (" + usuario.getRol().getNombre()
+                    + ") está desactivado. Comunícate con el administrador.");
+        }
 
         limiteIntentos.olvidar(claveIntentos);
         usuario.registrarAccesoCorrecto(ahora);

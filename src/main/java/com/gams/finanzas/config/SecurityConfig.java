@@ -25,14 +25,16 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import com.gams.finanzas.entity.Rol;
+import com.gams.finanzas.entity.Permiso;
+import com.gams.finanzas.service.JwtService;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * Autenticación y autorización.
  * Cada petición pasa por una cadena de filtros (patrón Chain of Responsibility): CORS → lectura del token
- * JWT del header "Authorization: Bearer ..." → reglas de acceso por ruta y por rol.
+ * JWT del header "Authorization: Bearer ..." → reglas de acceso por ruta y por permiso.
+ * Los permisos vienen del rol del usuario (tablas rol, permiso y rol_permiso) y viajan dentro del token.
  */
 @Configuration
 public class SecurityConfig {
@@ -53,12 +55,20 @@ public class SecurityConfig {
                         .requestMatchers("/error").permitAll()
                         // Cualquier usuario con sesión puede ver las categorías...
                         .requestMatchers(HttpMethod.GET, "/api/categorias").authenticated()
-                        // ...pero solo el administrador las crea, edita o elimina, y gestiona usuarios
-                        .requestMatchers("/api/categorias/**", "/api/usuarios/**").hasRole(Rol.ADMIN)
-                        // Todo lo demás (movimientos, perfil) requiere sesión
+                        // ...y cada sección requiere su permiso (los permisos los define el rol: tabla rol_permiso)
+                        .requestMatchers("/api/categorias/**").hasAuthority(Permiso.CATEGORIAS_GESTIONAR)
+                        .requestMatchers("/api/usuarios/**").hasAuthority(Permiso.USUARIOS_GESTIONAR)
+                        // La lista de roles también la usa quien gestiona usuarios (para cambiarles el rol)
+                        .requestMatchers(HttpMethod.GET, "/api/roles")
+                        .hasAnyAuthority(Permiso.ROLES_GESTIONAR, Permiso.USUARIOS_GESTIONAR)
+                        .requestMatchers("/api/roles/**", "/api/permisos/**").hasAuthority(Permiso.ROLES_GESTIONAR)
+                        .requestMatchers("/api/reportes/**").hasAuthority(Permiso.REPORTES_VER)
+                        .requestMatchers("/api/movimientos/**", "/api/recurrentes/**", "/api/presupuestos/**",
+                                "/api/metas/**").hasAuthority(Permiso.FINANZAS_PROPIAS)
+                        // Lo demás (ej. /api/auth/yo) solo requiere sesión
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(jwt -> jwt
-                        .jwt(config -> config.jwtAuthenticationConverter(rolesDesdeElToken()))
+                        .jwt(config -> config.jwtAuthenticationConverter(permisosDesdeElToken()))
                         .authenticationEntryPoint(noAutenticado())
                         .accessDeniedHandler(sinPermiso()))
                 .exceptionHandling(errores -> errores
@@ -87,11 +97,11 @@ public class SecurityConfig {
         return fuente;
     }
 
-    /** Convierte el claim "rol" del token (ej. "ADMIN") en el permiso "ROLE_ADMIN" que usa hasRole(). */
-    private JwtAuthenticationConverter rolesDesdeElToken() {
+    /** Convierte el claim "permisos" del token (ej. ["REPORTES_VER"]) en los permisos que usa hasAuthority(). */
+    private JwtAuthenticationConverter permisosDesdeElToken() {
         JwtGrantedAuthoritiesConverter permisos = new JwtGrantedAuthoritiesConverter();
-        permisos.setAuthoritiesClaimName("rol");
-        permisos.setAuthorityPrefix("ROLE_");
+        permisos.setAuthoritiesClaimName(JwtService.CLAIM_PERMISOS);
+        permisos.setAuthorityPrefix("");
 
         JwtAuthenticationConverter convertidor = new JwtAuthenticationConverter();
         convertidor.setJwtGrantedAuthoritiesConverter(permisos);

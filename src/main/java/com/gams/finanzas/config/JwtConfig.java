@@ -46,9 +46,9 @@ public class JwtConfig {
     }
 
     /**
-     * Rechaza tokens con firma inválida, vencidos, emitidos por otra aplicación, o de una cuenta eliminada o
-     * desactivada (sin esto, ese token seguiría sirviendo hasta vencer). Si la cuenta está activa, anota que
-     * el usuario usó la app hoy (una vez por día).
+     * Rechaza tokens con firma inválida, vencidos, emitidos por otra aplicación, de una cuenta eliminada o
+     * desactivada, o cuyo rol cambió o se desactivó (sin esto, ese token seguiría sirviendo hasta vencer).
+     * Si todo está en orden, anota que el usuario usó la app hoy (una vez por día).
      */
     @Bean
     JwtDecoder jwtDecoder(SecretKey claveJwt, UsuarioRepository usuarioRepository,
@@ -56,12 +56,21 @@ public class JwtConfig {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(claveJwt).macAlgorithm(MacAlgorithm.HS256).build();
         OAuth2TokenValidator<Jwt> cuentaActiva = token -> {
             Long id = JwtService.idUsuario(token);
-            Optional<EstadoRegistro> estado = usuarioRepository.buscarEstado(id);
-            if (estado.isEmpty()) {
+            Optional<UsuarioRepository.EstadoSesion> sesion = usuarioRepository.buscarEstadoSesion(id);
+            if (sesion.isEmpty()) {
                 return rechazar("La cuenta de este token ya no existe");
             }
-            if (estado.get() != EstadoRegistro.ACTIVO) {
-                return rechazar("La cuenta de este token fue desactivada");
+            if (sesion.get().getEstado() != EstadoRegistro.ACTIVO
+                    || sesion.get().getEstadoRol() != EstadoRegistro.ACTIVO) {
+                return rechazar("La cuenta o el rol de este token fue desactivado");
+            }
+            // Si el administrador le cambió el rol, el token tiene los permisos del rol anterior
+            if (!sesion.get().getRol().equals(token.getClaimAsString("rol"))) {
+                return rechazar("El rol de la cuenta cambió: hay que volver a iniciar sesión");
+            }
+            // Tokens de antes de los permisos: hay que volver a iniciar sesión (una sola vez)
+            if (!token.hasClaim(JwtService.CLAIM_PERMISOS)) {
+                return rechazar("El token es de una versión anterior: hay que volver a iniciar sesión");
             }
             registroActividad.registrar(id);
             return OAuth2TokenValidatorResult.success();

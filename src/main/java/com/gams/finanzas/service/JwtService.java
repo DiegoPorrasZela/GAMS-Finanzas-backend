@@ -19,6 +19,7 @@ import com.gams.finanzas.entity.Usuario;
 public class JwtService {
 
     public static final String EMISOR = "gams-finanzas";
+    public static final String CLAIM_PERMISOS = "permisos";
 
     private final JwtEncoder jwtEncoder;
     private final long horasDeSesion;
@@ -42,6 +43,8 @@ public class JwtService {
                 .claim("usuario", usuario.getNombreUsuario())
                 .claim("email", usuario.getEmail())
                 .claim("rol", usuario.getRol().getNombre())
+                // Los permisos de su rol: SecurityConfig decide con ellos qué puede hacer
+                .claim(CLAIM_PERMISOS, usuario.getRol().permisosActivos())
                 .build();
 
         JwsHeader cabecera = JwsHeader.with(MacAlgorithm.HS256).build();

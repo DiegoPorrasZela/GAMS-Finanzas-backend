@@ -19,7 +19,17 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
     boolean existsByNombreUsuario(String nombreUsuario);
 
-    /** Solo el estado (consulta liviana: se hace en cada petición con sesión). Vacío si la cuenta no existe. */
-    @Query("SELECT u.estado FROM Usuario u WHERE u.id = :id")
-    Optional<EstadoRegistro> buscarEstado(@Param("id") Long id);
+    /** Lo que se revisa en cada petición con sesión: el estado de la cuenta, su rol y el estado del rol. */
+    interface EstadoSesion {
+        EstadoRegistro getEstado();
+
+        String getRol();
+
+        EstadoRegistro getEstadoRol();
+    }
+
+    /** Consulta liviana (se hace en cada petición con sesión). Vacío si la cuenta no existe. */
+    @Query("SELECT u.estado AS estado, r.nombre AS rol, r.estado AS estadoRol FROM Usuario u JOIN u.rol r"
+            + " WHERE u.id = :id")
+    Optional<EstadoSesion> buscarEstadoSesion(@Param("id") Long id);
 }

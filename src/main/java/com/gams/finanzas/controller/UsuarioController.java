@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.gams.finanzas.dto.CambioRolRequest;
 import com.gams.finanzas.dto.EstadoRequest;
 import com.gams.finanzas.dto.UsuarioAdminResponse;
 import com.gams.finanzas.service.JwtService;
@@ -22,7 +23,7 @@ import com.gams.finanzas.service.UsuarioService;
 
 import jakarta.validation.Valid;
 
-/** Gestión de usuarios. Solo ADMIN (regla definida en SecurityConfig). */
+/** Gestión de usuarios. Requiere el permiso USUARIOS_GESTIONAR (regla definida en SecurityConfig). */
 @RestController
 @RequestMapping("/api/usuarios")
 public class UsuarioController {
@@ -43,6 +44,13 @@ public class UsuarioController {
     public UsuarioAdminResponse cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoRequest datos,
             @AuthenticationPrincipal Jwt token) {
         return usuarioService.cambiarEstado(id, datos.estado(), JwtService.idUsuario(token));
+    }
+
+    /** Cambiar el rol de una cuenta: { "rol": "ANALISTA" } (no el propio). Su sesión abierta se cierra. */
+    @PutMapping("/{id}/rol")
+    public UsuarioAdminResponse cambiarRol(@PathVariable Long id, @Valid @RequestBody CambioRolRequest datos,
+            @AuthenticationPrincipal Jwt token) {
+        return usuarioService.cambiarRol(id, datos.rol(), JwtService.idUsuario(token));
     }
 
     /** Quitar el bloqueo por intentos fallidos antes de que venza. */

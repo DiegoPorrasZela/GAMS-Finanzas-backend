@@ -50,8 +50,22 @@ config/       Seguridad (JWT, roles, CORS) y datos iniciales
   no recuerda su usuario). `POST /api/auth/login` (o `/registro`) devuelve un **token JWT** firmado que dura 8 horas.
   El cliente lo envía en cada petición con el header `Authorization: Bearer <token>`. El servidor no guarda
   sesiones (stateless): la sesión es el token, y cerrar sesión es descartarlo.
-- **Autorización por rol:** el token lleva el rol del usuario. `USUARIO` gestiona sus movimientos y ve las
-  categorías; `ADMIN` además crea, edita y elimina categorías y gestiona usuarios.
+- **Autorización por permisos (RBAC):** cada usuario tiene un rol, y cada rol tiene un conjunto de permisos
+  (tablas `rol`, `permiso` y `rol_permiso`). Los permisos del rol viajan dentro del token y `SecurityConfig`
+  decide con ellos qué ruta se puede usar. El administrador elige qué permisos tiene cada rol desde la app.
+
+  | Permiso | ADMIN | USUARIO | ANALISTA |
+  |---|:-:|:-:|:-:|
+  | `FINANZAS_PROPIAS`: sus movimientos, presupuesto, metas y ahorros | ✓ | ✓ | |
+  | `PERFIL_PROPIO`: ver y editar su perfil | ✓ | ✓ | ✓ |
+  | `CATEGORIAS_GESTIONAR` | ✓ | | |
+  | `USUARIOS_GESTIONAR`: cuentas (desactivar, desbloquear, eliminar, cambiar rol) | ✓ (fijo) | | |
+  | `ROLES_GESTIONAR`: qué permisos tiene cada rol | ✓ (fijo) | | |
+  | `REPORTES_VER`: reportes agregados del negocio | ✓ | | ✓ |
+
+  Al ADMIN no se le pueden quitar los dos permisos "fijos" (nadie podría volver a administrar la app). Los
+  cambios de permisos se aplican cuando esos usuarios vuelven a iniciar sesión; si a alguien le cambian el rol,
+  su sesión abierta se cierra para que entre con el nuevo.
 - **Autorización por dueño:** el id del usuario sale del token, nunca del cuerpo de la petición. Un movimiento
   de otro usuario responde `404`, como si no existiera.
 - **Bloqueo de cuenta:** con 5 contraseñas equivocadas seguidas, la cuenta se bloquea 15 minutos (se rechaza
@@ -136,6 +150,8 @@ El esquema está en [`src/main/resources/db/migration`](src/main/resources/db/mi
 ```mermaid
 erDiagram
     ROL ||--o{ USUARIO : "tiene"
+    ROL ||--o{ ROL_PERMISO : "tiene"
+    PERMISO ||--o{ ROL_PERMISO : "está en"
     USUARIO ||--o{ MOVIMIENTO : "registra"
     CATEGORIA ||--o{ MOVIMIENTO : "clasifica"
     USUARIO ||--o{ PRESUPUESTO_MENSUAL : "planifica"
@@ -149,7 +165,20 @@ erDiagram
 
     ROL {
         bigint id PK
-        varchar nombre UK "ADMIN o USUARIO"
+        varchar nombre UK "ADMIN, USUARIO o ANALISTA"
+        varchar descripcion
+        varchar estado "ACTIVO o INACTIVO"
+    }
+    PERMISO {
+        bigint id PK
+        varchar nombre UK "ej. REPORTES_VER"
+        varchar descripcion
+        varchar estado "ACTIVO o INACTIVO"
+    }
+    ROL_PERMISO {
+        bigint id PK
+        bigint rol_id FK "único junto con permiso_id"
+        bigint permiso_id FK
     }
     USUARIO {
         bigint id PK
@@ -230,7 +259,9 @@ erDiagram
 
 | Tabla | Columnas |
 |---|---|
-| `rol` | id, nombre |
+| `rol` | id, nombre, descripcion, estado |
+| `permiso` | id, nombre (único), descripcion, estado |
+| `rol_permiso` | id, rol_id → rol, permiso_id → permiso; el par es único (tabla intermedia de la relación muchos a muchos) |
 | `usuario` | id, nombre, nombre_usuario (único, para iniciar sesión), email (único), password (BCrypt), rol_id → rol |
 | `categoria` | id, nombre, tipo (`INGRESO`/`GASTO`), icono, color; nombre + tipo es único |
 | `movimiento` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto en soles (> 0), fecha, recurrente_id → movimiento_recurrente (opcional), moneda_original y monto_original (opcionales, los dos o ninguno) |
@@ -279,33 +310,37 @@ aunque esa cuenta se elimine después.
 | POST | `/api/auth/login` | Público | Iniciar sesión con `usuario` (o el correo) y `password`; devuelve el token |
 | GET | `/api/auth/yo` | Con sesión | Datos del usuario de la sesión |
 | GET | `/api/estado` | Público | Comprobar que el API está en línea |
-| GET | `/api/movimientos` | Con sesión | Mis movimientos, del más reciente al más antiguo |
-| GET | `/api/movimientos/{id}` | Con sesión | Uno de mis movimientos |
-| POST | `/api/movimientos` | Con sesión | Registrar un movimiento |
-| PUT | `/api/movimientos/{id}` | Con sesión | Editar uno de mis movimientos |
-| DELETE | `/api/movimientos/{id}` | Con sesión | Eliminar uno de mis movimientos |
-| GET | `/api/recurrentes` | Con sesión | Mis movimientos automáticos |
-| POST | `/api/recurrentes` | Con sesión | Crear un automático (diario, semanal, quincenal o mensual con día elegido); registra de una vez las fechas que ya llegaron |
-| PUT | `/api/recurrentes/{id}` | Con sesión | Editar, pausar o reanudar un automático |
-| DELETE | `/api/recurrentes/{id}` | Con sesión | Eliminar un automático (los movimientos ya registrados se conservan) |
-| GET | `/api/presupuestos` | Con sesión | Mis presupuestos mensuales |
-| PUT | `/api/presupuestos/{anio}/{mes}` | Con sesión | Crear o actualizar el presupuesto de un mes |
-| DELETE | `/api/presupuestos/{anio}/{mes}` | Con sesión | Eliminar el presupuesto de un mes |
-| GET | `/api/metas` | Con sesión | Mis metas de ahorro con su avance (ahorrado, faltante, %) |
-| POST | `/api/metas` | Con sesión | Crear una meta |
-| PUT | `/api/metas/{id}` | Con sesión | Editar una de mis metas |
-| DELETE | `/api/metas/{id}` | Con sesión | Eliminar una meta y sus aportes |
-| POST | `/api/metas/{id}/aportes` | Con sesión | Registrar un aporte (devuelve la meta actualizada) |
-| DELETE | `/api/metas/{id}/aportes/{aporteId}` | Con sesión | Eliminar un aporte |
+| GET | `/api/movimientos` | FINANZAS_PROPIAS | Mis movimientos, del más reciente al más antiguo |
+| GET | `/api/movimientos/{id}` | FINANZAS_PROPIAS | Uno de mis movimientos |
+| POST | `/api/movimientos` | FINANZAS_PROPIAS | Registrar un movimiento |
+| PUT | `/api/movimientos/{id}` | FINANZAS_PROPIAS | Editar uno de mis movimientos |
+| DELETE | `/api/movimientos/{id}` | FINANZAS_PROPIAS | Eliminar uno de mis movimientos |
+| GET | `/api/recurrentes` | FINANZAS_PROPIAS | Mis movimientos automáticos |
+| POST | `/api/recurrentes` | FINANZAS_PROPIAS | Crear un automático (diario, semanal, quincenal o mensual con día elegido); registra de una vez las fechas que ya llegaron |
+| PUT | `/api/recurrentes/{id}` | FINANZAS_PROPIAS | Editar, pausar o reanudar un automático |
+| DELETE | `/api/recurrentes/{id}` | FINANZAS_PROPIAS | Eliminar un automático (los movimientos ya registrados se conservan) |
+| GET | `/api/presupuestos` | FINANZAS_PROPIAS | Mis presupuestos mensuales |
+| PUT | `/api/presupuestos/{anio}/{mes}` | FINANZAS_PROPIAS | Crear o actualizar el presupuesto de un mes |
+| DELETE | `/api/presupuestos/{anio}/{mes}` | FINANZAS_PROPIAS | Eliminar el presupuesto de un mes |
+| GET | `/api/metas` | FINANZAS_PROPIAS | Mis metas de ahorro con su avance (ahorrado, faltante, %) |
+| POST | `/api/metas` | FINANZAS_PROPIAS | Crear una meta |
+| PUT | `/api/metas/{id}` | FINANZAS_PROPIAS | Editar una de mis metas |
+| DELETE | `/api/metas/{id}` | FINANZAS_PROPIAS | Eliminar una meta y sus aportes |
+| POST | `/api/metas/{id}/aportes` | FINANZAS_PROPIAS | Registrar un aporte (devuelve la meta actualizada) |
+| DELETE | `/api/metas/{id}/aportes/{aporteId}` | FINANZAS_PROPIAS | Eliminar un aporte |
 | GET | `/api/categorias` | Con sesión | Listar categorías |
-| POST | `/api/categorias` | ADMIN | Crear categoría |
-| PUT | `/api/categorias/{id}` | ADMIN | Editar categoría (no se puede cambiar el tipo si ya tiene movimientos) |
-| PUT | `/api/categorias/{id}/estado` | ADMIN | Activar o desactivar una categoría: `{ "estado": "INACTIVO" }` |
-| DELETE | `/api/categorias/{id}` | ADMIN | Eliminar categoría (solo si no tiene movimientos ni automáticos; si no, se desactiva) |
-| GET | `/api/usuarios` | ADMIN | Listar usuarios |
-| PUT | `/api/usuarios/{id}/estado` | ADMIN | Desactivar o reactivar una cuenta: `{ "estado": "INACTIVO" }` (no la propia) |
-| POST | `/api/usuarios/{id}/desbloquear` | ADMIN | Quitar el bloqueo por contraseñas equivocadas |
-| DELETE | `/api/usuarios/{id}` | ADMIN | Eliminar **definitivamente** una cuenta y todos sus datos (no la propia) |
+| POST | `/api/categorias` | CATEGORIAS_GESTIONAR | Crear categoría |
+| PUT | `/api/categorias/{id}` | CATEGORIAS_GESTIONAR | Editar categoría (no se puede cambiar el tipo si ya tiene movimientos) |
+| PUT | `/api/categorias/{id}/estado` | CATEGORIAS_GESTIONAR | Activar o desactivar una categoría: `{ "estado": "INACTIVO" }` |
+| DELETE | `/api/categorias/{id}` | CATEGORIAS_GESTIONAR | Eliminar categoría (solo si no tiene movimientos ni automáticos; si no, se desactiva) |
+| GET | `/api/usuarios` | USUARIOS_GESTIONAR | Listar usuarios con su estado, bloqueo y último acceso |
+| PUT | `/api/usuarios/{id}/rol` | USUARIOS_GESTIONAR | Cambiar el rol de una cuenta: `{ "rol": "ANALISTA" }` (no el propio) |
+| GET | `/api/roles` | ROLES_GESTIONAR o USUARIOS_GESTIONAR | Roles con sus permisos |
+| GET | `/api/permisos` | ROLES_GESTIONAR | Permisos que existen |
+| PUT | `/api/roles/{id}/permisos` | ROLES_GESTIONAR | Dejar exactamente estos permisos en el rol: `{ "permisos": ["REPORTES_VER"] }` |
+| PUT | `/api/usuarios/{id}/estado` | USUARIOS_GESTIONAR | Desactivar o reactivar una cuenta: `{ "estado": "INACTIVO" }` (no la propia) |
+| POST | `/api/usuarios/{id}/desbloquear` | USUARIOS_GESTIONAR | Quitar el bloqueo por contraseñas equivocadas |
+| DELETE | `/api/usuarios/{id}` | USUARIOS_GESTIONAR | Eliminar **definitivamente** una cuenta y todos sus datos (no la propia) |
 
 Ejemplo de cuerpo para crear un movimiento:
 

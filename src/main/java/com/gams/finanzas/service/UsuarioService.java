@@ -8,19 +8,24 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.gams.finanzas.dto.UsuarioAdminResponse;
 import com.gams.finanzas.dto.UsuarioResponse;
+import com.gams.finanzas.entity.Rol;
 import com.gams.finanzas.entity.Usuario;
 import com.gams.finanzas.entity.auditoria.EstadoRegistro;
 import com.gams.finanzas.exception.ConflictoException;
+import com.gams.finanzas.exception.DatosInvalidosException;
 import com.gams.finanzas.exception.RecursoNoEncontradoException;
+import com.gams.finanzas.repository.RolRepository;
 import com.gams.finanzas.repository.UsuarioRepository;
 
 @Service
 public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
+    private final RolRepository rolRepository;
 
-    public UsuarioService(UsuarioRepository usuarioRepository) {
+    public UsuarioService(UsuarioRepository usuarioRepository, RolRepository rolRepository) {
         this.usuarioRepository = usuarioRepository;
+        this.rolRepository = rolRepository;
     }
 
     /** Para el administrador: con el estado de cada cuenta, su bloqueo y su último acceso. */
@@ -44,6 +49,22 @@ public class UsuarioService {
         } else {
             usuario.desactivar();
         }
+        return UsuarioAdminResponse.desde(usuario);
+    }
+
+    /** Su sesión abierta deja de servir (JwtConfig compara el rol del token): así toma el nuevo rol al entrar. */
+    @Transactional
+    public UsuarioAdminResponse cambiarRol(Long id, String nombreRol, Long idAdministrador) {
+        if (id.equals(idAdministrador)) {
+            throw new ConflictoException("No puedes cambiar tu propio rol");
+        }
+        Rol rol = rolRepository.findByNombre(nombreRol)
+                .orElseThrow(() -> new DatosInvalidosException("El rol " + nombreRol + " no existe"));
+        if (!rol.estaActivo()) {
+            throw new ConflictoException("El rol " + nombreRol + " está desactivado");
+        }
+        Usuario usuario = buscar(id);
+        usuario.cambiarRol(rol);
         return UsuarioAdminResponse.desde(usuario);
     }
 

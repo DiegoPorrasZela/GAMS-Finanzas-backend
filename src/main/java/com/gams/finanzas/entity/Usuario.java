@@ -117,6 +117,10 @@ public class Usuario extends AuditableConEstado {
         registradoPor(nombreUsuario);
     }
 
+    public void cambiarRol(Rol rol) {
+        this.rol = rol;
+    }
+
     /** Recibe el nombre de usuario ya normalizado (ver NombresDeUsuario). */
     public void asignarNombreUsuario(String nombreUsuario) {
         this.nombreUsuario = nombreUsuario;
