@@ -135,6 +135,31 @@ flowchart LR
 | El administrador no puede desactivarse ni eliminarse a sí mismo | `UsuarioService` | Evita quedarse sin administrador |
 | "Hoy" se calcula con la hora de Perú (`America/Lima`) | `GamsFinanzasApplication` | El servidor en la nube usa UTC |
 
+### Reportes del negocio
+
+Panel para el ADMIN y el ANALISTA (permiso `REPORTES_VER`), con un período en meses (`?desde=2026-06&hasta=2026-11`;
+sin él, los últimos 6 meses; máximo 24).
+
+| Reporte | Qué muestra |
+|---|---|
+| Usuarios | Cuentas, cuentas nuevas y usuarios activos por mes; embudo de activación (crear cuenta → registrar un movimiento → usar la app 2 días o más → crear un presupuesto o una meta); uso de cada función; retención por mes de registro (qué porcentaje volvió 1, 2 y 3 meses después) |
+| Dinero | Ingresos, gastos y tasa de ahorro; gasto mensual por persona; ingresos y gastos por mes; gasto por categoría; cuántas personas hay en cada nivel de ahorro; presupuestos y metas cumplidos; gasto por día de la semana; pagos en dólares o euros |
+| Perfil | Gasto mensual por persona y tasa de ahorro por región, sexo y rango de edad; qué porcentaje completó cada dato opcional del perfil |
+
+Reglas de privacidad (las decide el backend, no el frontend):
+
+- **Quiénes cuentan:** solo cuentas con rol USUARIO que **aceptaron la política de privacidad**. No cuentan el
+  ADMIN ni el ANALISTA (no usan la app como clientes) ni la cuenta demo (sus datos son de ejemplo).
+- **Nunca una fila por persona:** las consultas de `ReporteRepository` pueden traer datos por persona, pero
+  `ReporteService` los suma y solo responde con totales, promedios y porcentajes.
+- **Mínimo 5 personas (`Anonimato`, probado con `AnonimatoTest`):** todo dato de dinero, ahorro o perfil se
+  calcula sobre grupos de al menos 5 personas. Los grupos más pequeños se juntan en "Otros"; si "Otros" queda con
+  menos de 5, se le suma el grupo visible más pequeño (si no, restando del total se podría deducir lo de esas
+  pocas personas). Con menos de 5 personas en total, el reporte no muestra nada.
+- **Qué es "activo":** usó la app ese mes (entró o registró un movimiento con fecha de ese mes). Ingresos y gastos
+  se cuentan como en la app: el saldo inicial y los retiros de ahorros no son ingresos, y separar para ahorrar
+  no es un gasto.
+
 ## Patrones de diseño
 
 | Patrón | Dónde se usa | Para qué |
@@ -429,6 +454,9 @@ aunque esa cuenta se elimine después.
 | GET | `/api/ubigeo/departamentos` | Con sesión | Departamentos del Perú |
 | GET | `/api/ubigeo/departamentos/{id}/provincias` | Con sesión | Provincias de un departamento |
 | GET | `/api/ubigeo/provincias/{id}/distritos` | Con sesión | Distritos de una provincia |
+| GET | `/api/reportes/usuarios` | REPORTES_VER | Cuentas, actividad, embudo, uso de funciones y retención (`?desde=AAAA-MM&hasta=AAAA-MM`) |
+| GET | `/api/reportes/finanzas` | REPORTES_VER | Ingresos, gastos, ahorro, categorías, presupuestos, metas, días de la semana y otras monedas |
+| GET | `/api/reportes/segmentos` | REPORTES_VER | Gasto y ahorro por región, sexo y edad, y completitud del perfil |
 
 Ejemplo de cuerpo para crear un movimiento:
 
