@@ -59,7 +59,7 @@ class RecuperacionTest {
         ana.prepararRecuperacion("huella", AHORA.plus(RecuperacionService.VIGENCIA));
         assertThat(ana.estaBloqueado(AHORA)).isTrue();
 
-        ana.restablecerPassword("hash-nuevo");
+        ana.restablecerPassword("hash-nuevo", AHORA);
 
         assertThat(ana.getPassword()).isEqualTo("hash-nuevo");
         assertThat(ana.recuperacionVigente(AHORA)).isFalse();

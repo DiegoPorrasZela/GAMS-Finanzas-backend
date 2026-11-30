@@ -2,6 +2,7 @@ package com.gams.finanzas.entity;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 
 import com.gams.finanzas.entity.auditoria.AuditableConEstado;
 
@@ -64,6 +65,10 @@ public class Usuario extends AuditableConEstado {
 
     @Column(name = "token_recuperacion_expira")
     private Instant tokenRecuperacionExpira;
+
+    /** Las sesiones (tokens) emitidas antes de este momento ya no sirven. null = sirven todas las vigentes. */
+    @Column(name = "sesiones_validas_desde")
+    private Instant sesionesValidasDesde;
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "rol_id")
@@ -163,8 +168,8 @@ public class Usuario extends AuditableConEstado {
      * Cambia la contraseña con el enlace: el enlace se borra (es de un solo uso) y se quitan el bloqueo y los
      * intentos fallidos (quizás se bloqueó justamente por no recordarla).
      */
-    public void restablecerPassword(String passwordEncriptada) {
-        this.password = passwordEncriptada;
+    public void restablecerPassword(String passwordEncriptada, Instant ahora) {
+        cambiarPassword(passwordEncriptada, ahora);
         this.tokenRecuperacion = null;
         this.tokenRecuperacionExpira = null;
         desbloquear();
@@ -195,9 +200,18 @@ public class Usuario extends AuditableConEstado {
         this.nombreUsuario = nombreUsuario;
     }
 
-    /** Recibe la contraseña ya encriptada con BCrypt. */
-    public void cambiarPassword(String passwordEncriptada) {
+    /**
+     * Recibe la contraseña ya encriptada con BCrypt. Cierra las sesiones abiertas: los tokens emitidos antes de
+     * este momento dejan de servir (los tokens cuentan en segundos, por eso se trunca).
+     */
+    public void cambiarPassword(String passwordEncriptada, Instant ahora) {
         this.password = passwordEncriptada;
+        this.sesionesValidasDesde = ahora.truncatedTo(ChronoUnit.SECONDS);
+    }
+
+    /** ¿Sigue valiendo una sesión (token) emitida en ese momento? */
+    public boolean sesionVigente(Instant emitida) {
+        return sesionesValidasDesde == null || !emitida.isBefore(sesionesValidasDesde);
     }
 
     public Long getId() {

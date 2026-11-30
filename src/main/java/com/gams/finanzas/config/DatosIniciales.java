@@ -1,6 +1,7 @@
 package com.gams.finanzas.config;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.List;
@@ -42,6 +43,11 @@ public class DatosIniciales implements CommandLineRunner {
 
     public static final String EMAIL_DEMO = "demo@gams.pe";
     public static final String USUARIO_DEMO = "demo";
+
+    /** La cuenta demo la comparten todos los visitantes: no se bloquea, no se elimina ni cambia su acceso. */
+    public static boolean esCuentaDemo(Usuario usuario) {
+        return EMAIL_DEMO.equals(usuario.getEmail());
+    }
     private static final String USUARIO_ADMIN = "admin";
 
     private static final Logger log = LoggerFactory.getLogger(DatosIniciales.class);
@@ -148,7 +154,7 @@ public class DatosIniciales implements CommandLineRunner {
     /** Si ADMIN_PASSWORD cambió, actualiza la contraseña guardada: así se cambia sin tocar la base de datos. */
     private void sincronizarPasswordAdmin(Usuario admin) {
         if (!passwordEncoder.matches(adminPassword, admin.getPassword())) {
-            admin.cambiarPassword(passwordEncoder.encode(adminPassword));
+            admin.cambiarPassword(passwordEncoder.encode(adminPassword), Instant.now());
             log.info("Contraseña del administrador actualizada desde ADMIN_PASSWORD");
         }
     }

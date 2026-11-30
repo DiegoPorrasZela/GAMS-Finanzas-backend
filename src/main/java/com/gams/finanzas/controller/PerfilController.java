@@ -48,9 +48,10 @@ public class PerfilController {
         return perfilService.cambiarNombreUsuario(JwtService.idUsuario(token), datos.nombreUsuario());
     }
 
+    /** Cierra las sesiones de otros equipos y devuelve una sesión nueva para este. */
     @PutMapping("/password")
-    @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void cambiarPassword(@Valid @RequestBody CambioPasswordRequest datos, @AuthenticationPrincipal Jwt token) {
-        perfilService.cambiarPassword(JwtService.idUsuario(token), datos.actual(), datos.nueva());
+    public AuthResponse cambiarPassword(@Valid @RequestBody CambioPasswordRequest datos,
+            @AuthenticationPrincipal Jwt token) {
+        return perfilService.cambiarPassword(JwtService.idUsuario(token), datos.actual(), datos.nueva());
     }
 }

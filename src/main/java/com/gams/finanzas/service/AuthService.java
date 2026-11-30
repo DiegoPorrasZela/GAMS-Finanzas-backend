@@ -143,7 +143,7 @@ public class AuthService {
         if (!passwordEncoder.matches(datos.password(), usuario.getPassword())) {
             limiteIntentos.registrar(claveIntentos, ESPERA_LOGIN);
             anotarAcceso(usuario, RegistroAcceso.Motivo.CONTRASENA_INCORRECTA);
-            if (!esCuentaDemo(usuario)
+            if (!DatosIniciales.esCuentaDemo(usuario)
                     && usuario.registrarIntentoFallido(ahora, MAXIMO_LOGINS_FALLIDOS, ESPERA_LOGIN)) {
                 throw CuentaBloqueadaException.recienBloqueada(usuario.getBloqueadoHasta());
             }
@@ -192,10 +192,6 @@ public class AuthService {
 
     private void anotarAcceso(Usuario usuario, RegistroAcceso.Motivo motivo) {
         registroAccesoRepository.save(new RegistroAcceso(usuario, motivo));
-    }
-
-    private static boolean esCuentaDemo(Usuario usuario) {
-        return DatosIniciales.EMAIL_DEMO.equals(usuario.getEmail());
     }
 
     private Optional<Usuario> buscarPorIdentificador(String identificador) {

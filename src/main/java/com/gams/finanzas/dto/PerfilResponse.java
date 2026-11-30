@@ -24,10 +24,12 @@ public record PerfilResponse(
         // si no, el motivo para mostrarlo)
         String versionPolitica,
         Instant fechaAceptacionPolitica,
-        String motivoNoEliminable) {
+        String motivoNoEliminable,
+        // La demo es compartida: su usuario y contraseña no se pueden cambiar
+        boolean cuentaDemo) {
 
     public static PerfilResponse desde(Usuario usuario, DatosPersonales datos, Distrito distrito,
-            String motivoNoEliminable) {
+            String motivoNoEliminable, boolean cuentaDemo) {
         return new PerfilResponse(usuario.getNombreUsuario(), usuario.getEmail(), usuario.getRol().getNombre(),
                 datos.getNombres(), datos.getApellidos(),
                 datos.getSexo() == null ? null
@@ -40,6 +42,6 @@ public record PerfilResponse(
                         : new OpcionResponse(distrito.getProvincia().getId(), distrito.getProvincia().getNombre()),
                 distrito == null ? null : new OpcionResponse(distrito.getId(), distrito.getNombre()),
                 datos.getFechaNacimiento(), usuario.getVersionPolitica(), usuario.getFechaAceptacionPolitica(),
-                motivoNoEliminable);
+                motivoNoEliminable, cuentaDemo);
     }
 }

@@ -47,4 +47,40 @@ public final class PlantillasCorreo {
                 HtmlUtils.htmlEscape(enlace), minutos, HtmlUtils.htmlEscape(enlace));
         return new Correo(email, nombre, asunto, html, texto);
     }
+
+    /**
+     * Aviso de que la contraseña cambió (desde "Mi perfil" o con el enlace del correo). Si no fue la persona,
+     * puede recuperar su cuenta de inmediato; las sesiones abiertas en otros equipos ya se cerraron.
+     */
+    public static Correo passwordCambiada(String email, String nombre, String nombreUsuario, String enlaceRecuperar) {
+        String asunto = "Tu contraseña de GAMS Finanzas cambió";
+        String texto = """
+                Hola, %s:
+
+                La contraseña de tu cuenta de GAMS Finanzas (usuario: %s) acaba de cambiar.
+                Por seguridad, cerramos las sesiones que tenías abiertas en otros equipos.
+
+                Si fuiste tú, no tienes que hacer nada.
+                Si no fuiste tú, recupera tu cuenta ahora eligiendo una contraseña nueva:
+
+                %s
+
+                GAMS Finanzas
+                """.formatted(nombre, nombreUsuario, enlaceRecuperar);
+        String html = """
+                <div style="font-family:Arial,Helvetica,sans-serif;max-width:480px;margin:0 auto;color:#111827">
+                  <h1 style="font-size:20px;margin:0 0 16px"><span style="color:#16a34a">GAMS</span> Finanzas</h1>
+                  <p>Hola, %s:</p>
+                  <p>La contraseña de tu cuenta (usuario: <strong>%s</strong>) acaba de cambiar. Por seguridad,
+                     cerramos las sesiones que tenías abiertas en otros equipos.</p>
+                  <p>Si fuiste tú, no tienes que hacer nada.</p>
+                  <p style="margin:24px 0">
+                    <a href="%s" style="background:#dc2626;color:#ffffff;padding:12px 20px;border-radius:6px;
+                       text-decoration:none;font-weight:bold;display:inline-block">No fui yo: recuperar mi cuenta</a>
+                  </p>
+                </div>
+                """.formatted(HtmlUtils.htmlEscape(nombre), HtmlUtils.htmlEscape(nombreUsuario),
+                HtmlUtils.htmlEscape(enlaceRecuperar));
+        return new Correo(email, nombre, asunto, html, texto);
+    }
 }

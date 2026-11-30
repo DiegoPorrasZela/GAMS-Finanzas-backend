@@ -1,6 +1,7 @@
 package com.gams.finanzas.config;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.util.Optional;
 
 import javax.crypto.SecretKey;
@@ -67,6 +68,11 @@ public class JwtConfig {
             // Si el administrador le cambió el rol, el token tiene los permisos del rol anterior
             if (!sesion.get().getRol().equals(token.getClaimAsString("rol"))) {
                 return rechazar("El rol de la cuenta cambió: hay que volver a iniciar sesión");
+            }
+            // La contraseña cambió después de emitir este token: esa sesión se cerró
+            Instant validasDesde = sesion.get().getSesionesValidasDesde();
+            if (validasDesde != null && token.getIssuedAt() != null && token.getIssuedAt().isBefore(validasDesde)) {
+                return rechazar("La contraseña de la cuenta cambió: hay que volver a iniciar sesión");
             }
             // Tokens de antes de los permisos: hay que volver a iniciar sesión (una sola vez)
             if (!token.hasClaim(JwtService.CLAIM_PERMISOS)) {

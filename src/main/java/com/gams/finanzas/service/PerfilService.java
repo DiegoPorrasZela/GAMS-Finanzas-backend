@@ -1,17 +1,20 @@
 package com.gams.finanzas.service;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.Period;
 import java.util.List;
 import java.util.function.Function;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.gams.finanzas.config.DatosIniciales;
 import com.gams.finanzas.dto.AuthResponse;
 import com.gams.finanzas.dto.OpcionResponse;
 import com.gams.finanzas.dto.PerfilRequest;
@@ -34,6 +37,8 @@ import com.gams.finanzas.repository.EstadoCivilRepository;
 import com.gams.finanzas.repository.ProvinciaRepository;
 import com.gams.finanzas.repository.SexoRepository;
 import com.gams.finanzas.repository.UsuarioRepository;
+import com.gams.finanzas.service.correo.CorreoEnSegundoPlano;
+import com.gams.finanzas.service.correo.PlantillasCorreo;
 
 /** "Mi perfil" (datos personales, nombre de usuario y contraseña) y las listas para llenarlo. */
 @Service
@@ -52,11 +57,14 @@ public class PerfilService {
     private final DistritoRepository distritoRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final CorreoEnSegundoPlano correos;
+    private final String urlFrontend;
 
     public PerfilService(UsuarioRepository usuarioRepository, DatosPersonalesRepository datosRepository,
             SexoRepository sexoRepository, EstadoCivilRepository estadoCivilRepository,
             DepartamentoRepository departamentoRepository, ProvinciaRepository provinciaRepository,
-            DistritoRepository distritoRepository, PasswordEncoder passwordEncoder, JwtService jwtService) {
+            DistritoRepository distritoRepository, PasswordEncoder passwordEncoder, JwtService jwtService,
+            CorreoEnSegundoPlano correos, @Value("${app.url-frontend}") String urlFrontend) {
         this.usuarioRepository = usuarioRepository;
         this.datosRepository = datosRepository;
         this.sexoRepository = sexoRepository;
@@ -66,6 +74,9 @@ public class PerfilService {
         this.distritoRepository = distritoRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.correos = correos;
+        this.urlFrontend = urlFrontend.endsWith("/") ? urlFrontend.substring(0, urlFrontend.length() - 1)
+                : urlFrontend;
     }
 
     // ---- Mi perfil ----
@@ -94,6 +105,7 @@ public class PerfilService {
     @Transactional
     public AuthResponse cambiarNombreUsuario(Long usuarioId, String pedido) {
         Usuario usuario = buscarUsuario(usuarioId);
+        protegerDemo(usuario);
         String nombreUsuario = NombresDeUsuario.normalizar(pedido);
         if (!nombreUsuario.equals(usuario.getNombreUsuario())) {
             if (usuarioRepository.existsByNombreUsuario(nombreUsuario)) {
@@ -105,10 +117,14 @@ public class PerfilService {
         return new AuthResponse(token.getTokenValue(), token.getExpiresAt(), UsuarioResponse.desde(usuario));
     }
 
-    /** Si la contraseña actual no coincide se responde 400 (no 401: no es que la sesión haya vencido). */
+    /**
+     * Si la contraseña actual no coincide se responde 400 (no 401: no es que la sesión haya vencido).
+     * Cierra las sesiones abiertas en otros equipos y devuelve una nueva para esta, y avisa por correo.
+     */
     @Transactional
-    public void cambiarPassword(Long usuarioId, String actual, String nueva) {
+    public AuthResponse cambiarPassword(Long usuarioId, String actual, String nueva) {
         Usuario usuario = buscarUsuario(usuarioId);
+        protegerDemo(usuario);
         if (!passwordEncoder.matches(actual, usuario.getPassword())) {
             throw new DatosInvalidosException("La contraseña actual no es correcta");
         }
@@ -119,7 +135,19 @@ public class PerfilService {
         if (passwordEncoder.matches(nueva, usuario.getPassword())) {
             throw new DatosInvalidosException("La contraseña nueva tiene que ser distinta de la actual");
         }
-        usuario.cambiarPassword(passwordEncoder.encode(nueva));
+        usuario.cambiarPassword(passwordEncoder.encode(nueva), Instant.now());
+        correos.enviar(PlantillasCorreo.passwordCambiada(usuario.getEmail(), datosDe(usuario).getNombres(),
+                usuario.getNombreUsuario(), urlFrontend + "/recuperar"));
+        Jwt token = jwtService.generar(usuario);
+        return new AuthResponse(token.getTokenValue(), token.getExpiresAt(), UsuarioResponse.desde(usuario));
+    }
+
+    /** La demo la comparten todos: si alguien le cambiara el usuario o la contraseña, nadie más podría entrar. */
+    private static void protegerDemo(Usuario usuario) {
+        if (DatosIniciales.esCuentaDemo(usuario)) {
+            throw new ConflictoException("La cuenta demo la comparten todos los visitantes: no se puede cambiar su "
+                    + "usuario ni su contraseña.");
+        }
     }
 
     /** Los datos personales del usuario (si por algún motivo no tuviera, se crean con lo mínimo). */
@@ -166,7 +194,8 @@ public class PerfilService {
     private PerfilResponse respuesta(Usuario usuario, DatosPersonales datos) {
         Distrito distrito = datos.getDistrito() == null ? null
                 : distritoRepository.findWithUbicacionById(datos.getDistrito().getId()).orElse(null);
-        return PerfilResponse.desde(usuario, datos, distrito, PrivacidadService.motivoNoEliminable(usuario));
+        return PerfilResponse.desde(usuario, datos, distrito, PrivacidadService.motivoNoEliminable(usuario),
+                DatosIniciales.esCuentaDemo(usuario));
     }
 
     private Usuario buscarUsuario(Long id) {

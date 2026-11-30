@@ -132,7 +132,7 @@ public class PrivacidadService {
      * - Un administrador no se elimina a sí mismo: podría quedar la app sin nadie que la gestione.
      */
     public static String motivoNoEliminable(Usuario usuario) {
-        if (DatosIniciales.EMAIL_DEMO.equals(usuario.getEmail())) {
+        if (DatosIniciales.esCuentaDemo(usuario)) {
             return "La cuenta demo la comparten todos los visitantes, por eso no se puede eliminar.";
         }
         if (usuario.esAdministrador()) {

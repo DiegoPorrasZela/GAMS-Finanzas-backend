@@ -5,8 +5,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -23,10 +21,8 @@ import com.gams.finanzas.exception.DemasiadosIntentosException;
 import com.gams.finanzas.repository.DatosPersonalesRepository;
 import com.gams.finanzas.repository.UsuarioRepository;
 import com.gams.finanzas.service.correo.Correo;
-import com.gams.finanzas.service.correo.EnvioCorreo;
+import com.gams.finanzas.service.correo.CorreoEnSegundoPlano;
 import com.gams.finanzas.service.correo.PlantillasCorreo;
-
-import jakarta.annotation.PreDestroy;
 
 /**
  * "¿Olvidaste tu contraseña?":
@@ -57,22 +53,20 @@ public class RecuperacionService {
     private final PasswordEncoder passwordEncoder;
     private final LimiteIntentos limiteIntentos;
     private final AuthService authService;
-    private final EnvioCorreo envioCorreo;
+    private final CorreoEnSegundoPlano correos;
     private final TransactionTemplate transaccion;
     private final String urlFrontend;
-    // Hilos virtuales (Java 21): enviar un correo no ocupa un hilo del servidor mientras espera a Brevo
-    private final ExecutorService enviador = Executors.newVirtualThreadPerTaskExecutor();
 
     public RecuperacionService(UsuarioRepository usuarioRepository, DatosPersonalesRepository datosRepository,
             PasswordEncoder passwordEncoder, LimiteIntentos limiteIntentos, AuthService authService,
-            EnvioCorreo envioCorreo,
+            CorreoEnSegundoPlano correos,
             PlatformTransactionManager transacciones, @Value("${app.url-frontend}") String urlFrontend) {
         this.usuarioRepository = usuarioRepository;
         this.datosRepository = datosRepository;
         this.passwordEncoder = passwordEncoder;
         this.limiteIntentos = limiteIntentos;
         this.authService = authService;
-        this.envioCorreo = envioCorreo;
+        this.correos = correos;
         this.transaccion = new TransactionTemplate(transacciones);
         this.urlFrontend = urlFrontend.endsWith("/") ? urlFrontend.substring(0, urlFrontend.length() - 1)
                 : urlFrontend;
@@ -86,7 +80,7 @@ public class RecuperacionService {
         // Primero se guarda la huella (la transacción termina) y recién después se envía el correo
         Correo correo = transaccion.execute(estado -> prepararCorreo(identificador));
         if (correo != null) {
-            enviador.execute(() -> envioCorreo.enviar(correo));
+            correos.enviar(correo);
         }
     }
 
@@ -100,7 +94,7 @@ public class RecuperacionService {
         }
         Usuario usuario = cuenta.get();
         // La demo la comparten todos: nadie debe poder cambiarle la contraseña (y su correo no existe)
-        if (!usuario.estaActivo() || DatosIniciales.EMAIL_DEMO.equals(usuario.getEmail())) {
+        if (!usuario.estaActivo() || DatosIniciales.esCuentaDemo(usuario)) {
             return null;
         }
         String claveCuenta = "recuperar-cuenta:" + usuario.getId();
@@ -139,12 +133,11 @@ public class RecuperacionService {
             throw new DatosInvalidosException(
                     "La contraseña es demasiado larga: usa una más corta (las tildes y la ñ cuentan doble)");
         }
-        usuario.restablecerPassword(passwordEncoder.encode(nueva));
+        usuario.restablecerPassword(passwordEncoder.encode(nueva), Instant.now());
         authService.olvidarIntentosDeLogin(usuario);
-    }
-
-    @PreDestroy
-    void cerrar() {
-        enviador.close();
+        String nombre = datosRepository.findByUsuarioId(usuario.getId()).map(DatosPersonales::getNombres)
+                .orElse(usuario.getNombreUsuario());
+        correos.enviar(PlantillasCorreo.passwordCambiada(usuario.getEmail(), nombre, usuario.getNombreUsuario(),
+                urlFrontend + "/recuperar"));
     }
 }
