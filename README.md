@@ -228,7 +228,6 @@ erDiagram
     }
     USUARIO {
         bigint id PK
-        varchar nombre
         varchar nombre_usuario UK "para iniciar sesión"
         varchar email UK
         varchar password "hash BCrypt"
@@ -353,7 +352,7 @@ erDiagram
 | `rol` | id, nombre, descripcion, estado |
 | `permiso` | id, nombre (único), descripcion, estado |
 | `rol_permiso` | id, rol_id → rol, permiso_id → permiso; el par es único (tabla intermedia de la relación muchos a muchos) |
-| `usuario` | id, nombre, nombre_usuario (único, para iniciar sesión), email (único), password (BCrypt), rol_id → rol, version_politica y fecha_aceptacion_politica (las dos o ninguna) |
+| `usuario` | id, nombre_usuario (único y obligatorio, para iniciar sesión), email (único), password (BCrypt), rol_id → rol, version_politica y fecha_aceptacion_politica (las dos o ninguna) |
 | `categoria` | id, nombre, tipo (`INGRESO`/`GASTO`), icono, color; nombre + tipo es único |
 | `movimiento` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto en soles (> 0), fecha, recurrente_id → movimiento_recurrente (opcional), moneda_original y monto_original (opcionales, los dos o ninguno) |
 | `movimiento_recurrente` | id, usuario_id → usuario, categoria_id → categoria, descripcion, monto, frecuencia, dia, proximo_cargo, activo |
@@ -387,7 +386,9 @@ Cómo cumple cada forma normal:
   totales sería redundante y podrían quedar desactualizados. Por lo mismo, en un pago en dólares no se guarda la
   tasa de cambio: es `monto / monto_original`.
 - **Datos personales aparte de la cuenta:** `usuario` guarda lo necesario para entrar (usuario, correo,
-  contraseña, rol) y `datos_personales` lo que describe a la persona. El sexo, el estado civil y la ubicación
+  contraseña, rol) y `datos_personales` lo que describe a la persona. El nombre está **solo** en
+  `datos_personales` (nombres y apellidos): `usuario.nombre` existió hasta la migración `V18`, que lo quitó al
+  terminar la transición, para que no hubiera dos copias que pudieran contradecirse. El sexo, el estado civil y la ubicación
   son tablas propias: así no se repite el texto en cada fila ni se escribe "Soltero" de tres formas distintas.
 - **La ubicación se guarda solo con `distrito_id`:** la provincia y el departamento se obtienen subiendo por
   `distrito → provincia → departamento`. Guardarlos también sería una dependencia transitiva y podría quedar
