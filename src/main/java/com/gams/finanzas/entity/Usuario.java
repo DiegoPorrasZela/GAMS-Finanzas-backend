@@ -1,5 +1,8 @@
 package com.gams.finanzas.entity;
 
+import java.time.Duration;
+import java.time.Instant;
+
 import com.gams.finanzas.entity.auditoria.AuditableConEstado;
 
 import jakarta.persistence.Column;
@@ -33,8 +36,23 @@ public class Usuario extends AuditableConEstado {
     private String email;
 
     /** Hash BCrypt de la contraseña. */
-    @Column(nullable = false, length = 100)
+    @Column(nullable = false, length = 255)
     private String password;
+
+    /** Último inicio de sesión correcto. */
+    @Column(name = "ultimo_acceso")
+    private Instant ultimoAcceso;
+
+    /** Contraseñas equivocadas seguidas (vuelve a 0 al entrar bien o al desbloquearla). */
+    @Column(name = "intentos_fallidos", nullable = false)
+    private Integer intentosFallidos = 0;
+
+    /** Bloqueada por intentos fallidos hasta bloqueadoHasta (después se libera sola). */
+    @Column(nullable = false)
+    private Boolean bloqueado = false;
+
+    @Column(name = "bloqueado_hasta")
+    private Instant bloqueadoHasta;
 
     @ManyToOne(optional = false)
     @JoinColumn(name = "rol_id")
@@ -50,6 +68,48 @@ public class Usuario extends AuditableConEstado {
         this.email = email;
         this.password = password;
         this.rol = rol;
+    }
+
+    // ---- Bloqueo por intentos fallidos ----
+
+    /** ¿Sigue bloqueada en este momento? */
+    public boolean estaBloqueado(Instant ahora) {
+        return bloqueado && bloqueadoHasta != null && bloqueadoHasta.isAfter(ahora);
+    }
+
+    /** Si el bloqueo ya venció, lo quita (y vuelve a dar todos los intentos). */
+    public void liberarBloqueoVencido(Instant ahora) {
+        if (bloqueado && !estaBloqueado(ahora)) {
+            desbloquear();
+        }
+    }
+
+    /**
+     * Suma un intento fallido; al llegar al máximo, bloquea la cuenta por la duración indicada.
+     *
+     * @return true si este intento fue el que la bloqueó
+     */
+    public boolean registrarIntentoFallido(Instant ahora, int maximo, Duration duracion) {
+        intentosFallidos++;
+        if (intentosFallidos >= maximo) {
+            bloqueado = true;
+            bloqueadoHasta = ahora.plus(duracion);
+            return true;
+        }
+        return false;
+    }
+
+    /** Entró bien: se olvidan los intentos fallidos y se anota el acceso. */
+    public void registrarAccesoCorrecto(Instant ahora) {
+        desbloquear();
+        ultimoAcceso = ahora;
+    }
+
+    /** Quita el bloqueo (al vencer, o cuando lo hace el administrador). */
+    public void desbloquear() {
+        intentosFallidos = 0;
+        bloqueado = false;
+        bloqueadoHasta = null;
     }
 
     /** Para el registro: la cuenta la crea la misma persona (no hay sesión que lo indique). */
@@ -89,5 +149,17 @@ public class Usuario extends AuditableConEstado {
 
     public Rol getRol() {
         return rol;
+    }
+
+    public Instant getUltimoAcceso() {
+        return ultimoAcceso;
+    }
+
+    public int getIntentosFallidos() {
+        return intentosFallidos;
+    }
+
+    public Instant getBloqueadoHasta() {
+        return bloqueadoHasta;
     }
 }

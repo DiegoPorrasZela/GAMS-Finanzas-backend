@@ -6,8 +6,10 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.gams.finanzas.dto.UsuarioAdminResponse;
 import com.gams.finanzas.dto.UsuarioResponse;
 import com.gams.finanzas.entity.Usuario;
+import com.gams.finanzas.entity.auditoria.EstadoRegistro;
 import com.gams.finanzas.exception.ConflictoException;
 import com.gams.finanzas.exception.RecursoNoEncontradoException;
 import com.gams.finanzas.repository.UsuarioRepository;
@@ -21,12 +23,36 @@ public class UsuarioService {
         this.usuarioRepository = usuarioRepository;
     }
 
+    /** Para el administrador: con el estado de cada cuenta, su bloqueo y su último acceso. */
     @Transactional(readOnly = true)
-    public List<UsuarioResponse> listar() {
+    public List<UsuarioAdminResponse> listar() {
         // Usuario::getId en vez de "id": si la propiedad cambia de nombre, falla al compilar y no en ejecución
         return usuarioRepository.findAll(Sort.by(Usuario::getId)).stream()
-                .map(UsuarioResponse::desde)
+                .map(UsuarioAdminResponse::desde)
                 .toList();
+    }
+
+    /** Desactivar en vez de eliminar: la cuenta y sus datos se conservan, pero no puede entrar. */
+    @Transactional
+    public UsuarioAdminResponse cambiarEstado(Long id, EstadoRegistro estado, Long idAdministrador) {
+        if (id.equals(idAdministrador)) {
+            throw new ConflictoException("No puedes desactivar tu propia cuenta");
+        }
+        Usuario usuario = buscar(id);
+        if (estado == EstadoRegistro.ACTIVO) {
+            usuario.activar();
+        } else {
+            usuario.desactivar();
+        }
+        return UsuarioAdminResponse.desde(usuario);
+    }
+
+    /** Quita el bloqueo por intentos fallidos antes de que venza. */
+    @Transactional
+    public UsuarioAdminResponse desbloquear(Long id) {
+        Usuario usuario = buscar(id);
+        usuario.desbloquear();
+        return UsuarioAdminResponse.desde(usuario);
     }
 
     @Transactional(readOnly = true)
@@ -34,7 +60,10 @@ public class UsuarioService {
         return UsuarioResponse.desde(buscar(id));
     }
 
-    /** Elimina la cuenta y, por la clave foránea con ON DELETE CASCADE, todos sus movimientos. */
+    /**
+     * Elimina la cuenta DEFINITIVAMENTE y, por las claves foráneas con ON DELETE CASCADE, todos sus datos.
+     * Para el día a día está desactivar; esto es para cuando la persona pide que se borren sus datos.
+     */
     @Transactional
     public void eliminar(Long id, Long idAdministrador) {
         if (id.equals(idAdministrador)) {

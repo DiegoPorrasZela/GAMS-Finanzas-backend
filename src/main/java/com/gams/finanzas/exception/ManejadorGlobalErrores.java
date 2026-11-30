@@ -52,6 +52,16 @@ public class ManejadorGlobalErrores extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
+    @ExceptionHandler(CuentaBloqueadaException.class)
+    public ProblemDetail cuentaBloqueada(CuentaBloqueadaException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.LOCKED, ex.getMessage());
+    }
+
+    @ExceptionHandler(CuentaInactivaException.class)
+    public ProblemDetail cuentaInactiva(CuentaInactivaException ex) {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
     @ExceptionHandler(ConflictoException.class)
     public ProblemDetail conflicto(ConflictoException ex) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, ex.getMessage());

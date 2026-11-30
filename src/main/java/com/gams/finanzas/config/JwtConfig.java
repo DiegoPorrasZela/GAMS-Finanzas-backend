@@ -1,6 +1,7 @@
 package com.gams.finanzas.config;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -20,8 +21,10 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
+import com.gams.finanzas.entity.auditoria.EstadoRegistro;
 import com.gams.finanzas.repository.UsuarioRepository;
 import com.gams.finanzas.service.JwtService;
+import com.gams.finanzas.service.RegistroActividad;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 /** Firma (encoder) y verificación (decoder) de los tokens JWT con una clave secreta HMAC-SHA256. */
@@ -43,18 +46,32 @@ public class JwtConfig {
     }
 
     /**
-     * Rechaza tokens con firma inválida, vencidos, emitidos por otra aplicación o de una cuenta que ya
-     * fue eliminada (sin esto, el token de un usuario eliminado seguiría sirviendo hasta vencer).
+     * Rechaza tokens con firma inválida, vencidos, emitidos por otra aplicación, o de una cuenta eliminada o
+     * desactivada (sin esto, ese token seguiría sirviendo hasta vencer). Si la cuenta está activa, anota que
+     * el usuario usó la app hoy (una vez por día).
      */
     @Bean
-    JwtDecoder jwtDecoder(SecretKey claveJwt, UsuarioRepository usuarioRepository) {
+    JwtDecoder jwtDecoder(SecretKey claveJwt, UsuarioRepository usuarioRepository,
+            RegistroActividad registroActividad) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(claveJwt).macAlgorithm(MacAlgorithm.HS256).build();
-        OAuth2TokenValidator<Jwt> cuentaExiste = token -> usuarioRepository.existsById(JwtService.idUsuario(token))
-                ? OAuth2TokenValidatorResult.success()
-                : OAuth2TokenValidatorResult.failure(
-                        new OAuth2Error("invalid_token", "La cuenta de este token ya no existe", null));
+        OAuth2TokenValidator<Jwt> cuentaActiva = token -> {
+            Long id = JwtService.idUsuario(token);
+            Optional<EstadoRegistro> estado = usuarioRepository.buscarEstado(id);
+            if (estado.isEmpty()) {
+                return rechazar("La cuenta de este token ya no existe");
+            }
+            if (estado.get() != EstadoRegistro.ACTIVO) {
+                return rechazar("La cuenta de este token fue desactivada");
+            }
+            registroActividad.registrar(id);
+            return OAuth2TokenValidatorResult.success();
+        };
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefaultWithIssuer(JwtService.EMISOR), cuentaExiste));
+                JwtValidators.createDefaultWithIssuer(JwtService.EMISOR), cuentaActiva));
         return decoder;
+    }
+
+    private static OAuth2TokenValidatorResult rechazar(String motivo) {
+        return OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", motivo, null));
     }
 }

@@ -2,6 +2,7 @@ package com.gams.finanzas.service;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Locale;
 import java.util.Optional;
 
@@ -10,15 +11,20 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.gams.finanzas.config.DatosIniciales;
 import com.gams.finanzas.dto.AuthResponse;
 import com.gams.finanzas.dto.LoginRequest;
 import com.gams.finanzas.dto.RegistroRequest;
 import com.gams.finanzas.dto.UsuarioResponse;
+import com.gams.finanzas.entity.RegistroAcceso;
 import com.gams.finanzas.entity.Rol;
 import com.gams.finanzas.entity.Usuario;
 import com.gams.finanzas.exception.ConflictoException;
 import com.gams.finanzas.exception.CredencialesInvalidasException;
+import com.gams.finanzas.exception.CuentaBloqueadaException;
+import com.gams.finanzas.exception.CuentaInactivaException;
 import com.gams.finanzas.exception.DatosInvalidosException;
+import com.gams.finanzas.repository.RegistroAccesoRepository;
 import com.gams.finanzas.repository.RolRepository;
 import com.gams.finanzas.repository.UsuarioRepository;
 
@@ -32,7 +38,8 @@ public class AuthService {
 
     private static final int MAXIMO_BYTES_PASSWORD = 72;
 
-    // Contraseñas equivocadas seguidas para una misma cuenta desde una misma IP
+    // Contraseñas equivocadas seguidas: al llegar al máximo, la cuenta se bloquea ese tiempo
+    // (también limita por IP en memoria, como antes)
     private static final int MAXIMO_LOGINS_FALLIDOS = 5;
     private static final Duration ESPERA_LOGIN = Duration.ofMinutes(15);
     // Cuentas nuevas desde una misma IP (holgado: en la universidad muchos comparten la misma IP)
@@ -44,14 +51,19 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final LimiteIntentos limiteIntentos;
+    private final RegistroAccesoRepository registroAccesoRepository;
+    private final RegistroActividad registroActividad;
 
     public AuthService(UsuarioRepository usuarioRepository, RolRepository rolRepository,
-            PasswordEncoder passwordEncoder, JwtService jwtService, LimiteIntentos limiteIntentos) {
+            PasswordEncoder passwordEncoder, JwtService jwtService, LimiteIntentos limiteIntentos,
+            RegistroAccesoRepository registroAccesoRepository, RegistroActividad registroActividad) {
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
         this.limiteIntentos = limiteIntentos;
+        this.registroAccesoRepository = registroAccesoRepository;
+        this.registroActividad = registroActividad;
     }
 
     @Transactional
@@ -79,8 +91,18 @@ public class AuthService {
         return iniciarSesion(usuario);
     }
 
-    /** No es readOnly: a una cuenta antigua sin nombre de usuario se le asigna uno al entrar. */
-    @Transactional
+    /**
+     * Orden de las comprobaciones:
+     * 1. Si la cuenta está bloqueada, se rechaza SIN mirar la contraseña (si no, el bloqueo no frenaría a quien
+     *    intenta adivinarla).
+     * 2. Contraseña equivocada: suma un intento; al quinto, la cuenta se bloquea 15 minutos (la demo, no: es
+     *    pública y cualquiera podría bloquearla a propósito).
+     * 3. Cuenta desactivada: se informa solo a quien sabe la contraseña.
+     * Cada intento queda en registro_acceso. noRollbackFor: aunque se rechace el inicio de sesión, el intento
+     * fallido y el bloqueo SÍ deben guardarse.
+     */
+    @Transactional(noRollbackFor = { CredencialesInvalidasException.class, CuentaBloqueadaException.class,
+            CuentaInactivaException.class })
     public AuthResponse login(LoginRequest datos, String ip) {
         String identificador = datos.identificador();
         if (identificador == null) {
@@ -91,18 +113,48 @@ public class AuthService {
         String claveIntentos = "login:" + ip + ":" + identificador;
         limiteIntentos.verificar(claveIntentos, MAXIMO_LOGINS_FALLIDOS);
 
-        Usuario usuario = buscarPorIdentificador(identificador)
-                .filter(encontrado -> passwordEncoder.matches(datos.password(), encontrado.getPassword()))
-                .orElseThrow(() -> {
-                    limiteIntentos.registrar(claveIntentos, ESPERA_LOGIN);
-                    return new CredencialesInvalidasException();
-                });
+        Usuario usuario = buscarPorIdentificador(identificador).orElseThrow(() -> {
+            limiteIntentos.registrar(claveIntentos, ESPERA_LOGIN);
+            return new CredencialesInvalidasException();
+        });
+
+        Instant ahora = Instant.now();
+        usuario.liberarBloqueoVencido(ahora);
+        if (usuario.estaBloqueado(ahora)) {
+            anotarAcceso(usuario, RegistroAcceso.Motivo.CUENTA_BLOQUEADA);
+            throw CuentaBloqueadaException.yaBloqueada(usuario.getBloqueadoHasta());
+        }
+        if (!passwordEncoder.matches(datos.password(), usuario.getPassword())) {
+            limiteIntentos.registrar(claveIntentos, ESPERA_LOGIN);
+            anotarAcceso(usuario, RegistroAcceso.Motivo.CONTRASENA_INCORRECTA);
+            if (!esCuentaDemo(usuario)
+                    && usuario.registrarIntentoFallido(ahora, MAXIMO_LOGINS_FALLIDOS, ESPERA_LOGIN)) {
+                throw CuentaBloqueadaException.recienBloqueada(usuario.getBloqueadoHasta());
+            }
+            throw new CredencialesInvalidasException();
+        }
+        if (!usuario.estaActivo()) {
+            anotarAcceso(usuario, RegistroAcceso.Motivo.CUENTA_INACTIVA);
+            throw new CuentaInactivaException();
+        }
+
         limiteIntentos.olvidar(claveIntentos);
+        usuario.registrarAccesoCorrecto(ahora);
+        anotarAcceso(usuario, RegistroAcceso.Motivo.CORRECTO);
+        registroActividad.registrar(usuario.getId());
         if (usuario.getNombreUsuario() == null) {
             usuario.asignarNombreUsuario(
                     NombresDeUsuario.desdeCorreo(usuario.getEmail(), usuarioRepository::existsByNombreUsuario));
         }
         return iniciarSesion(usuario);
+    }
+
+    private void anotarAcceso(Usuario usuario, RegistroAcceso.Motivo motivo) {
+        registroAccesoRepository.save(new RegistroAcceso(usuario, motivo));
+    }
+
+    private static boolean esCuentaDemo(Usuario usuario) {
+        return DatosIniciales.EMAIL_DEMO.equals(usuario.getEmail());
     }
 
     private Optional<Usuario> buscarPorIdentificador(String identificador) {

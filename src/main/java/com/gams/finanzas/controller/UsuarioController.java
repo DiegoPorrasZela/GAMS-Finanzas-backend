@@ -8,13 +8,19 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.gams.finanzas.dto.UsuarioResponse;
+import com.gams.finanzas.dto.EstadoRequest;
+import com.gams.finanzas.dto.UsuarioAdminResponse;
 import com.gams.finanzas.service.JwtService;
 import com.gams.finanzas.service.UsuarioService;
+
+import jakarta.validation.Valid;
 
 /** Gestión de usuarios. Solo ADMIN (regla definida en SecurityConfig). */
 @RestController
@@ -28,8 +34,21 @@ public class UsuarioController {
     }
 
     @GetMapping
-    public List<UsuarioResponse> listar() {
+    public List<UsuarioAdminResponse> listar() {
         return usuarioService.listar();
+    }
+
+    /** Desactivar o reactivar una cuenta: { "estado": "INACTIVO" } (no la propia). */
+    @PutMapping("/{id}/estado")
+    public UsuarioAdminResponse cambiarEstado(@PathVariable Long id, @Valid @RequestBody EstadoRequest datos,
+            @AuthenticationPrincipal Jwt token) {
+        return usuarioService.cambiarEstado(id, datos.estado(), JwtService.idUsuario(token));
+    }
+
+    /** Quitar el bloqueo por intentos fallidos antes de que venza. */
+    @PostMapping("/{id}/desbloquear")
+    public UsuarioAdminResponse desbloquear(@PathVariable Long id) {
+        return usuarioService.desbloquear(id);
     }
 
     @DeleteMapping("/{id}")

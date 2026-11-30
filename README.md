@@ -54,6 +54,13 @@ config/       Seguridad (JWT, roles, CORS) y datos iniciales
   categorías; `ADMIN` además crea, edita y elimina categorías y gestiona usuarios.
 - **Autorización por dueño:** el id del usuario sale del token, nunca del cuerpo de la petición. Un movimiento
   de otro usuario responde `404`, como si no existiera.
+- **Bloqueo de cuenta:** con 5 contraseñas equivocadas seguidas, la cuenta se bloquea 15 minutos (se rechaza
+  sin mirar la contraseña, para que nadie pueda seguir probando). El administrador puede desbloquearla antes.
+  La cuenta demo no se bloquea: es pública y cualquiera podría bloquearla a propósito.
+- **Cuentas desactivadas:** el administrador desactiva en vez de borrar. Una cuenta desactivada no puede iniciar
+  sesión y su token deja de servir al instante; sus datos se conservan y se puede reactivar.
+- **Historial:** cada intento de inicio de sesión queda en `registro_acceso` (sin guardar la IP), y cada día de
+  uso en `actividad_diaria`.
 - Las contraseñas se guardan con **BCrypt**. Un token alterado (por ejemplo, cambiando el rol) se rechaza
   porque su firma deja de ser válida.
 - Ningún secreto está en el repositorio: la conexión a la base de datos, la clave de los tokens y la
@@ -102,7 +109,10 @@ flowchart LR
 | Cada categoría tiene un ícono y un color de una lista fija (si no se indican: etiqueta gris; al editar sin indicarlos se conservan) | `CategoriaRequest` (`@Pattern` con `Categoria.ICONOS` y `Categoria.COLORES`) | El frontend sabe dibujar solo esos íconos y colores |
 | No se puede borrar ni cambiar de tipo una categoría usada por un automático (aunque aún no tenga movimientos) | `CategoriaService` | El automático cambiaría de gasto a ingreso sin aviso |
 | Máximo 5 contraseñas equivocadas por correo e IP cada 15 minutos, y 20 cuentas nuevas por IP cada hora (responde `429`) | `LimiteIntentos` y `AuthService` | Frena a quien intenta adivinar contraseñas o crear cuentas en masa |
-| El token de una cuenta eliminada deja de servir al instante | `JwtConfig` (validador del token) | Sin esto seguiría entrando hasta que el token venza (8 horas) |
+| El token de una cuenta eliminada o desactivada deja de servir al instante | `JwtConfig` (validador del token) | Sin esto seguiría entrando hasta que el token venza (8 horas) |
+| 5 contraseñas equivocadas seguidas bloquean la cuenta 15 minutos (`423`); la demo no se bloquea | `Usuario` y `AuthService` (probado con `UsuarioBloqueoTest`) | Frena a quien intenta adivinar la contraseña de una cuenta concreta |
+| Una cuenta desactivada no puede entrar (`403`), pero solo se le dice a quien escribe la contraseña correcta | `AuthService` | No revelar a cualquiera qué cuentas existen |
+| El administrador no puede desactivarse ni eliminarse a sí mismo | `UsuarioService` | Evita quedarse sin administrador |
 | "Hoy" se calcula con la hora de Perú (`America/Lima`) | `GamsFinanzasApplication` | El servidor en la nube usa UTC |
 
 ## Patrones de diseño
@@ -134,6 +144,8 @@ erDiagram
     USUARIO ||--o{ MOVIMIENTO_RECURRENTE : "programa"
     CATEGORIA ||--o{ MOVIMIENTO_RECURRENTE : "clasifica"
     MOVIMIENTO_RECURRENTE |o--o{ MOVIMIENTO : "genera"
+    USUARIO ||--o{ REGISTRO_ACCESO : "intenta entrar"
+    USUARIO ||--o{ ACTIVIDAD_DIARIA : "usa la app"
 
     ROL {
         bigint id PK
@@ -146,6 +158,12 @@ erDiagram
         varchar email UK
         varchar password "hash BCrypt"
         bigint rol_id FK
+        timestamptz ultimo_acceso
+        int intentos_fallidos
+        boolean bloqueado
+        timestamptz bloqueado_hasta
+        varchar token_recuperacion "hash del token"
+        varchar estado "ACTIVO o INACTIVO"
     }
     CATEGORIA {
         bigint id PK
@@ -197,6 +215,17 @@ erDiagram
         numeric monto
         date fecha
     }
+    REGISTRO_ACCESO {
+        bigint id PK
+        bigint usuario_id FK
+        boolean exitoso
+        varchar motivo "CORRECTO, CONTRASENA_INCORRECTA..."
+    }
+    ACTIVIDAD_DIARIA {
+        bigint id PK
+        bigint usuario_id FK "único junto con fecha"
+        date fecha
+    }
 ```
 
 | Tabla | Columnas |
@@ -209,6 +238,8 @@ erDiagram
 | `presupuesto_mensual` | id, usuario_id → usuario, anio, mes, limite_gasto, ahorro_objetivo; un plan por usuario y mes |
 | `meta_ahorro` | id, usuario_id → usuario, nombre, monto_objetivo, fecha_limite (opcional) |
 | `aporte` | id, meta_id → meta_ahorro, monto (> 0), fecha |
+| `registro_acceso` | id, usuario_id → usuario, exitoso, motivo; el momento del intento es su `fecha_creacion` |
+| `actividad_diaria` | id, usuario_id → usuario, fecha; un registro por usuario y día de uso |
 
 Cómo cumple cada forma normal:
 
@@ -272,7 +303,9 @@ aunque esa cuenta se elimine después.
 | PUT | `/api/categorias/{id}/estado` | ADMIN | Activar o desactivar una categoría: `{ "estado": "INACTIVO" }` |
 | DELETE | `/api/categorias/{id}` | ADMIN | Eliminar categoría (solo si no tiene movimientos ni automáticos; si no, se desactiva) |
 | GET | `/api/usuarios` | ADMIN | Listar usuarios |
-| DELETE | `/api/usuarios/{id}` | ADMIN | Eliminar un usuario y sus movimientos (no la propia cuenta) |
+| PUT | `/api/usuarios/{id}/estado` | ADMIN | Desactivar o reactivar una cuenta: `{ "estado": "INACTIVO" }` (no la propia) |
+| POST | `/api/usuarios/{id}/desbloquear` | ADMIN | Quitar el bloqueo por contraseñas equivocadas |
+| DELETE | `/api/usuarios/{id}` | ADMIN | Eliminar **definitivamente** una cuenta y todos sus datos (no la propia) |
 
 Ejemplo de cuerpo para crear un movimiento:
 
@@ -289,7 +322,8 @@ Un gasto pagado en dólares (el cliente lo convierte con el tipo de cambio de es
 
 Los errores se devuelven en formato [ProblemDetail](https://www.rfc-editor.org/rfc/rfc9457) con el código HTTP
 correspondiente: `400` datos inválidos (con un mensaje por campo), `401` sin sesión o credenciales incorrectas,
-`403` el rol no tiene permiso, `404` no existe, `409` regla de negocio y `429` demasiados intentos.
+`403` el rol no tiene permiso o la cuenta está desactivada, `404` no existe, `409` regla de negocio, `423` cuenta
+bloqueada por intentos fallidos y `429` demasiados intentos.
 
 ## Cómo ejecutar
 
